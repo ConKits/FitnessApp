@@ -4,7 +4,7 @@
   'use strict';
 
   const STORE_KEY = 'fitnotes.v1';
-  const APP_VERSION = '1.6.1'; // keep in step with sw.js and the ?v= in index.html
+  const APP_VERSION = '1.6.2'; // keep in step with sw.js and the ?v= in index.html
   const $app = document.getElementById('app');
   const $sheet = document.getElementById('sheet');
   const $timer = document.getElementById('timer');
@@ -829,7 +829,7 @@
         Last export: ${state.settings.lastExport ? fmtDate(state.settings.lastExport) : 'never'}.</p>
       <div class="row gap">
         <button class="btn" data-act="export">Export backup</button>
-        <label class="btn">Import backup<input type="file" accept="application/json,.json,text/plain" data-act="import" hidden></label>
+        <button class="btn" data-act="import-pick">Import backup</button>
       </div>
       <h2>Reset</h2>
       <button class="btn danger" data-act="reset">Erase all data and restore the starter library</button>
@@ -1139,6 +1139,7 @@
       case 'ri-link': { const it = routineById(d.id).items[i]; it.linkNext = !it.linkNext; save(); render(); break; }
       case 'skill-check': { const k = `${d.id}:${d.r}`; state.skillChecks = state.skillChecks || {}; state.skillChecks[k] = !state.skillChecks[k]; save(); render(); break; }
       case 'deload-snooze': state.settings.deloadSnooze = Date.now(); save(); render(); break;
+      case 'import-pick': $import.click(); break;
       case 'sync-now': FitSync.syncNow(); break;
       case 'sign-out':
         if (confirm('Sign out on this device? Your data stays on this device and in the cloud.')) { FitSync.signOut(); render(); }
@@ -1187,13 +1188,24 @@
       case 'ex-field': exById(d.id)[d.f] = t.value; save(); render(); break;
       case 'ex-target': exById(d.id).target[d.f] = pos(t.value); save(); render(); break;
       case 'rest': state.settings.restSeconds = pos(t.value, 0); save(); break;
-      case 'import': {
-        const f = t.files[0];
-        if (!f) return;
+    }
+  });
+
+  // ---------- import ----------
+  // The file input lives outside the re-rendered page. On phones, coming back from the file picker
+  // triggers a sync that re-renders Settings; an input inside the page would be replaced before its
+  // change event arrives, and the import would silently do nothing.
+  const $import = document.createElement('input');
+  $import.type = 'file';
+  $import.accept = 'application/json,.json,text/plain';
+  $import.hidden = true;
+  document.body.appendChild($import);
+  $import.addEventListener('change', () => {
+    const f = $import.files[0];
+    if (!f) return;
         f.text().then((txt) => {
           const s = JSON.parse(txt);
           if (!s.exercises || !s.workouts || !s.routines) throw new Error('Not a FitNotes backup');
-          t.value = ''; // allow picking the same file again
           const have = new Set(state.workouts.map((w) => w.id));
           const fresh = s.workouts.filter((w) => !have.has(w.id)).length;
           if (!confirm(`Import this backup?\n\nIt has ${s.workouts.length} workout${s.workouts.length === 1 ? '' : 's'} (${fresh} not on this device yet). They are added to your history, and the exercises, routines and settings from the file replace the current ones.`)) return;
@@ -1210,15 +1222,13 @@
           state.deletedWorkouts = tombs;
           state.active = active || s.active || null;
           state.settings = Object.assign({ restSeconds: 90 }, s.settings);
-          applySeedVideos(state); applySeedPrep(state);
+          applySeedSkills(state); applySeedVideos(state); applySeedPrep(state);
           save();
           if (window.FitSync && FitSync.signedIn) FitSync.syncNow();
           alert(`Imported ${s.workouts.length} workout${s.workouts.length === 1 ? '' : 's'} from the file. You now have ${state.workouts.length} in your history. (FitNotes ${APP_VERSION}${window.FitSync && FitSync.signedIn ? ', syncing to the cloud' : ''})`);
           go('#/history'); render();
         }).catch((err) => alert('Import failed: ' + err.message));
-        break;
-      }
-    }
+    $import.value = ''; // allow picking the same file again
   });
 
   // ---------- drag to reorder (routine items and workout exercises) ----------

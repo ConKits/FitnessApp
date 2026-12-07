@@ -14,7 +14,7 @@
   let app = null;            // { getState, setState, rerender }
   let session = loadSession();
   let status = { state: session ? 'idle' : 'signed-out', lastSync: Number(localStorage.getItem('fitnotes.lastSync')) || 0, error: '' };
-  let pushTimer = null, syncing = null;
+  let pushTimer = null, syncing = null, again = false;
 
   function loadSession() { try { return JSON.parse(localStorage.getItem(AUTH_KEY)); } catch (e) { return null; } }
   function storeSession(s) { session = s; if (s) localStorage.setItem(AUTH_KEY, JSON.stringify(s)); else localStorage.removeItem(AUTH_KEY); }
@@ -125,7 +125,7 @@
 
   async function syncNow() {
     if (!session) return;
-    if (syncing) return syncing;
+    if (syncing) { again = true; return syncing; } // run once more after the current one, to include new changes
     syncing = (async () => {
       setStatus({ state: 'syncing', error: '' });
       try {
@@ -144,7 +144,7 @@
         setStatus({ state: 'idle', lastSync: Date.now(), error: '' });
       } catch (e) {
         setStatus({ state: session ? 'error' : 'signed-out', error: navigator.onLine ? e.message : 'Offline. Changes will sync when you are back online.' });
-      } finally { syncing = null; }
+      } finally { syncing = null; if (again) { again = false; setTimeout(syncNow, 0); } }
     })();
     return syncing;
   }

@@ -1,5 +1,13 @@
 # Dev log
 
+## 2026-12-07 — v1.6.2
+
+- Fixed: "Import backup" did nothing on phones. Returning from the file picker starts a cloud sync,
+  which re-rendered Settings and replaced the file input before its change event arrived. The file
+  input now lives outside the page, so the import always runs.
+- Sync: a change made while a sync is running now triggers one more sync right after, so imports are
+  uploaded straight away.
+
 ## 2026-12-07 — v1.6.1
 
 - Import: the confirmation now says how many workouts were imported and which app version did it;
