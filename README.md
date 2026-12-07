@@ -42,3 +42,4 @@ Data is saved per browser and per device. Use Settings → Export backup to move
 - Exercise explanations and movement GIFs
 - Bodyweight and calorie tracking
 - Sync between devices
+# FitnessApp
