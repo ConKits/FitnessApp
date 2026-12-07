@@ -15,6 +15,8 @@ and can be installed on a phone's home screen. Everything is stored on the devic
   planned number). A rest timer starts after each set.
 - **Progress**: when you hit the target at your current level, the app suggests moving up a level.
   Each exercise page shows a chart of your best set per session and the full log.
+- **Skills**: L-sit, handstand and muscle-up with unlock requirements checked from your logs.
+- **Weekly plan**, supersets, hold timer, effort ratings and notes, deload suggestions and a workout summary.
 - **Warm-up and cool-down** per routine, ticked off during the workout.
 - **How-to videos**: a video link per exercise and per level, opened with ▶ from the exercise page or during a workout.
 - **Progress** tab: weekly overview, calendar, category balance, level-ups and per-exercise charts.
@@ -55,7 +57,6 @@ row level security keeps each account's data private.
 
 ## Planned
 
-- Skills category content (handstand, L-sit and more)
 - Exercise explanations and movement GIFs
 - Bodyweight and calorie tracking
 # FitnessApp

@@ -1,5 +1,22 @@
 # Dev log
 
+## 2026-12-07 — v1.6.0
+
+- Skills: L-sit, handstand and muscle-up, each with unlock requirements checked automatically from
+  your logged best sets (a few are ticked by hand), and a progression ladder. A skill step is suggested
+  after hitting the target in 3 sessions. New "Skill prep" exercises (support hold, hanging knee raises,
+  plank, wall plank, false-grip hang) and a "Skills practice" routine.
+- "Last time" box on every exercise during a workout, plus last session's number under each set.
+- Hold timer (⏱) for static exercises: counts up, shows the target, logs the seconds.
+- Screen stays awake during a workout (where the browser supports it). The rest timer no longer vibrates.
+- Effort rating (Easy / Good / Hard / Failed) and a note per exercise. Hard or failed sessions don't
+  trigger a level-up suggestion. Shown in history and the exercise log.
+- Weekly plan (Routines tab) with today's workout and this week's progress on the Workout tab.
+- Supersets: ⛓ links an exercise with the next one, in a routine or during a workout; no rest timer between them.
+- Deload suggestion after 6+ weeks without a lighter week, or when most recent exercises felt hard.
+- End-of-workout summary: time, exercises, sets, reps and hold time, warm-up/cool-down, and records broken.
+- Existing data is migrated in place; exercises or routines you delete are not re-added.
+
 ## 2026-12-07 — v1.5.3
 
 - Fixed: importing a backup while signed in could be undone by cloud sync. A workout that had once been

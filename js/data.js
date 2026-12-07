@@ -157,3 +157,60 @@ const SEED_PREP = {
     ],
   },
 };
+
+// ---------- Skills (v1.6) ----------
+// Skill prep exercises feed the unlock requirements; the three skills have their own ladders.
+const SEED_SKILL_EXERCISES = [
+  ex('support-hold', 'Support hold', 'skills', 'Skill prep', 'Bars / rings',
+    ['Parallel bar support hold', 'Ring support hold', 'RTO ring support hold'], 1, 3, 20, 'hold'),
+  ex('knee-raise', 'Hanging knee raises', 'skills', 'Skill prep', 'Pull-up bar',
+    ['Hanging knee raise', 'Hanging leg raise', 'Toes to bar'], 0, 3, 10),
+  ex('plank', 'Plank', 'skills', 'Skill prep', 'Floor',
+    ['Forearm plank', 'Straight-arm plank', 'Long plank (hands ahead of shoulders)'], 1, 3, 45, 'hold'),
+  ex('wall-plank', 'Wall plank', 'skills', 'Skill prep', 'Wall',
+    ['Wall plank (feet on the wall)', 'Chest-to-wall handstand'], 0, 3, 20, 'hold'),
+  ex('false-grip-hang', 'False-grip hang', 'skills', 'Skill prep', 'Rings',
+    ['Semi false-grip hang', 'False-grip hang on rings'], 0, 3, 15, 'hold'),
+  ex('l-sit', 'L-sit', 'skills', 'L-sit', 'Bars / rings',
+    ['Tuck sit on bars', 'One-leg L-sit', 'L-sit on bars', 'L-sit on rings', 'L-sit on rings, 20 s+'], 0, 3, 10, 'hold'),
+  ex('handstand', 'Handstand', 'skills', 'Handstand', 'Wall',
+    ['Chest-to-wall handstand', 'Toe and heel pulls off the wall', 'Kick-up with bail practice', 'Freestanding handstand'], 0, 3, 30, 'hold'),
+  ex('muscle-up', 'Muscle-up', 'skills', 'Muscle-up', 'Rings / bar',
+    ['False-grip ring rows', 'Explosive high pull-ups', 'Low-ring transition drills', 'Banded muscle-up', 'Slow muscle-up negatives', 'Full muscle-up'], 0, 3, 5),
+];
+SEED_SKILL_EXERCISES.filter((e) => ['l-sit', 'handstand', 'muscle-up'].includes(e.id)).forEach((e) => { e.skill = true; });
+
+// Unlock requirements. `ex` + `min` are checked automatically from your best logged set
+// (at `minLevel` or harder); `manual` ones you tick yourself.
+const SKILL_PREREQS = {
+  'l-sit': [
+    { id: 'support', label: '30 s support hold', ex: 'support-hold', min: 30 },
+    { id: 'knees', label: '10 hanging knee raises', ex: 'knee-raise', min: 10 },
+    { id: 'toes', label: 'Touch your toes with straight legs', manual: true },
+  ],
+  handstand: [
+    { id: 'plank', label: '60 s plank', ex: 'plank', min: 60 },
+    { id: 'pike', label: '10 pike push-ups', ex: 'pike-push-up', min: 10 },
+    { id: 'wall', label: '30 s wall plank', ex: 'wall-plank', min: 30 },
+    { id: 'wrists', label: 'Wrist warm-up done every session', manual: true },
+  ],
+  'muscle-up': [
+    { id: 'pullups', label: '8 strict pull-ups in a set', ex: 'pull-up', min: 8 },
+    { id: 'dips', label: '15 dips in a set', ex: 'ring-dip', min: 15 },
+    { id: 'c2b', label: '5 chest-to-bar pull-ups', ex: 'pull-up', minLevel: 1, min: 5 },
+    { id: 'fgh', label: '20 s false-grip hang on rings', ex: 'false-grip-hang', minLevel: 1, min: 20 },
+  ],
+};
+
+const SEED_SKILL_ROUTINE = { id: 'r-skills', name: 'Skills practice', items: ['support-hold', 'knee-raise', 'plank', 'wall-plank', 'false-grip-hang'] };
+
+Object.assign(SEED_VIDEOS, {
+  'support-hold': { video: yt('TyVf6Wf3OeM'), levels: { 'Parallel bar support hold': yt('QZ6b53-Uprk'), 'Ring support hold': yt('TyVf6Wf3OeM') } },
+  'knee-raise': { video: yt('IHOFHNWn0_M'), levels: { 'Hanging knee raise': yt('IHOFHNWn0_M'), 'Hanging leg raise': yt('0wSUjj5j1xo'), 'Toes to bar': yt('6A4kcDN0BZs') } },
+  plank: { video: yt('DA4GVdjoczs'), levels: { 'Forearm plank': yt('DA4GVdjoczs'), 'Long plank (hands ahead of shoulders)': yt('dLeA49BxNvU') } },
+  'wall-plank': { video: '', levels: { 'Chest-to-wall handstand': yt('LUBIjbCkmuA') } },
+  'false-grip-hang': { video: yt('pYPf9mGpQ5M'), levels: { 'Semi false-grip hang': yt('3QPgXWf8k8o'), 'False-grip hang on rings': yt('pYPf9mGpQ5M') } },
+  'l-sit': { video: yt('Tx-xDZjw9mA'), levels: { 'Tuck sit on bars': yt('APic3fUKHNI'), 'One-leg L-sit': yt('Mv125m2yXDU'), 'L-sit on bars': yt('dzrO-JfjmY8') } },
+  handstand: { video: yt('9036nL3ZgYo'), levels: { 'Chest-to-wall handstand': yt('LUBIjbCkmuA'), 'Kick-up with bail practice': yt('Ep17Zd9sEwg') } },
+  'muscle-up': { video: yt('Eyn6XIs6EYs'), levels: { 'Explosive high pull-ups': yt('i0rL87Z7kY8'), 'Low-ring transition drills': yt('KcCgU8m9GnI'), 'Banded muscle-up': yt('lVVJkPbFKfI'), 'Slow muscle-up negatives': yt('DCc6dS9KLZs') } },
+});
