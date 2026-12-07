@@ -101,3 +101,59 @@ const SEED_VIDEOS = {
   'glute-bridge': { video: yt('omXcDmLBtzc'), levels: {} },
   'calf-raise': { video: yt('hzugds_d2Hk'), levels: {} },
 };
+
+// Warm-up and cool-down per starter routine. `amount` is free text (time or reps).
+// `video` is optional; without it the app links to a YouTube search.
+const SEED_PREP = {
+  'r-push': {
+    warmup: [
+      { name: 'Wrist circles and rocks', amount: '1 min' },
+      { name: 'Arm circles', amount: '30 s each direction' },
+      { name: 'Wall angels', amount: '10 reps', video: yt('KonVDNUZkFQ') },
+      { name: 'Scapula push-ups', amount: '10 reps', video: yt('PvES5E9IKpo') },
+      { name: 'Inch worm', amount: '5 reps', video: yt('1hu_Mrb_PLA') },
+      { name: 'Ring support hold', amount: '2 × 20 s', video: yt('TyVf6Wf3OeM') },
+    ],
+    cooldown: [
+      { name: 'Wall shoulder flexion stretch', amount: '45 s', video: yt('ID6vGtBX2SU') },
+      { name: 'Doorway chest stretch', amount: '30 s each side' },
+      { name: 'Overhead triceps stretch', amount: '30 s each arm' },
+      { name: 'Downward dog to arch', amount: '8 reps', video: yt('gQDzYOxyn9E') },
+      { name: 'Wrist flexor stretch', amount: '30 s' },
+    ],
+  },
+  'r-pull': {
+    warmup: [
+      { name: 'Arm circles', amount: '30 s each direction' },
+      { name: 'Wall angels', amount: '10 reps', video: yt('KonVDNUZkFQ') },
+      { name: 'Dead hang', amount: '2 × 20 s', video: yt('bDSqVe4b9pA') },
+      { name: 'Scapula pull-ups', amount: '10 reps', video: yt('mrM1UaOGM_k') },
+      { name: 'Scapula rows', amount: '10 reps', video: yt('1XUGo7wAaZk') },
+      { name: 'Active hang', amount: '20 s', video: yt('q8EYTEFs1MQ') },
+    ],
+    cooldown: [
+      { name: 'Relaxed dead hang', amount: '30 s', video: yt('bDSqVe4b9pA') },
+      { name: 'Bench shoulder flexion stretch (lats)', amount: '45 s', video: yt('ugk2c63XWNw') },
+      { name: 'Cross-body shoulder stretch', amount: '30 s each side' },
+      { name: 'Biceps wall stretch', amount: '30 s each arm' },
+      { name: "Child's pose", amount: '45 s' },
+    ],
+  },
+  'r-legs': {
+    warmup: [
+      { name: 'Leg swings (front and side)', amount: '10 each leg' },
+      { name: 'Hip circles', amount: '10 each way' },
+      { name: 'Knee-to-wall ankle rocks', amount: '10 each side' },
+      { name: 'Bodyweight squats', amount: '15 reps', video: yt('H9GIaOK2vBc') },
+      { name: 'Glute bridge', amount: '15 reps', video: yt('omXcDmLBtzc') },
+      { name: 'Hamstring walk outs', amount: '8 reps', video: yt('HyTMbK-sRcc') },
+    ],
+    cooldown: [
+      { name: 'Deep squat hold', amount: '1 min', video: yt('0hkpuRxoGZ4') },
+      { name: 'Frog stretch', amount: '45 s', video: yt('86_9q1G15os') },
+      { name: 'Half pancake', amount: '30 s each side', video: yt('GhnLxOHEVJM') },
+      { name: 'Couch stretch (quads, hip flexors)', amount: '45 s each side' },
+      { name: 'Calf stretch', amount: '30 s each side' },
+    ],
+  },
+};

@@ -1,5 +1,14 @@
 # Dev log
 
+## 2026-12-07 — v1.4.0
+
+- Warm-up and cool-down sections on the workout screen, before and after the main exercises.
+  Tick items off as you go; they are not logged as sets and stay out of the progress stats.
+  The saved workout records how many were done.
+- Starter warm-ups and cool-downs for Push, Pull and Leg day, with Calixpert videos where one exists
+  and a YouTube search otherwise. Edit, reorder, add or remove them in the routine editor.
+- Fixed: the YouTube search icon squeezed the exercise name on the workout screen.
+
 ## 2026-12-07 — v1.3.0
 
 - "How to" videos: each exercise has a video link, and each progression level can have its own.

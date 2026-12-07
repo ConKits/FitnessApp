@@ -31,7 +31,17 @@
     }));
     const st = { version: 1, exercises, routines, workouts: [], active: null, settings: { restSeconds: 90 } };
     applySeedVideos(st);
+    applySeedPrep(st);
     return st;
+  }
+
+  // Starter warm-up / cool-down for the starter routines; only where a routine has none defined yet.
+  function applySeedPrep(st) {
+    for (const r of st.routines) {
+      const seedP = typeof SEED_PREP !== 'undefined' ? SEED_PREP[r.id] : null;
+      if (r.warmup === undefined) r.warmup = seedP ? clone(seedP.warmup) : [];
+      if (r.cooldown === undefined) r.cooldown = seedP ? clone(seedP.cooldown) : [];
+    }
   }
 
   // Fill in starter "how to" links only where nothing was set yet (an empty string counts as set).
@@ -55,6 +65,7 @@
         const s = JSON.parse(raw);
         s.settings = Object.assign({ restSeconds: 90 }, s.settings);
         applySeedVideos(s);
+        applySeedPrep(s);
         return s;
       }
     } catch (e) { console.error('Could not read saved data', e); }
@@ -78,7 +89,7 @@
   const isUrl = (u) => /^https?:\/\/\S+$/i.test(u);
   function videoBtn(e, levelIndex, cls = 'btn small') {
     const v = videoFor(e, levelIndex);
-    return `<a class="${cls} vid ${v.found ? '' : 'search'}" href="${esc(v.url)}" target="_blank" rel="noopener">${v.found ? '▶ How to' : '🔍 Search on YouTube'}</a>`;
+    return `<a class="${cls} vid ${v.found ? '' : 'yt-search'}" href="${esc(v.url)}" target="_blank" rel="noopener">${v.found ? '▶ How to' : '🔍 Search on YouTube'}</a>`;
   }
 
   // Last logged entry for an exercise (optionally excluding a workout id)
@@ -182,6 +193,8 @@
     const r = routineById(routineId);
     state.active = {
       id: uid(), routineId: r ? r.id : null, name: r ? r.name : 'Workout', start: Date.now(), notes: '',
+      warmup: r ? (r.warmup || []).map((x) => ({ ...x, done: false })) : [],
+      cooldown: r ? (r.cooldown || []).map((x) => ({ ...x, done: false })) : [],
       entries: r ? r.items.filter((i) => exById(i.exerciseId)).map((i) => newEntry(i.exerciseId, { sets: i.sets, reps: i.reps })) : [],
     };
     save(); go('#/workout'); render();
@@ -193,15 +206,35 @@
     return header(a.name, { right: `<button class="btn small primary" data-act="finish">Finish</button>` }) + `<main>
       <div class="elapsed"><span class="muted">Workout time</span><b data-since="${a.start}">${fmtDur(Date.now() - a.start)}</b>
         <span class="muted small">started ${new Date(a.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
+      ${prepCard('warmup', a.warmup)}
+      <h2>Main workout</h2>
       <div data-list="workout">${a.entries.map((en, i) => entryCard(en, i)).join('')}</div>
       ${a.entries.length > 1 ? '<p class="small muted">Drag ⠿ to change the order.</p>' : ''}
       <button class="btn block" data-act="add-entry">+ Add exercise</button>
+      ${prepCard('cooldown', a.cooldown)}
       <label class="field"><span>Notes</span><textarea data-act="notes" rows="2" placeholder="How did it feel?">${esc(a.notes)}</textarea></label>
       <div class="row gap">
         <button class="btn danger" data-act="discard">Discard workout</button>
         <button class="btn primary grow" data-act="finish">Finish workout</button>
       </div>
     </main>`;
+  }
+
+  const PREP_TITLE = { warmup: 'Warm-up', cooldown: 'Cool-down' };
+  const prepVideo = (x) => x.video || 'https://www.youtube.com/results?search_query=' + encodeURIComponent(`${x.name} how to`);
+  function prepCard(kind, list) {
+    list = list || [];
+    const done = list.filter((x) => x.done).length;
+    const open = !list.length || done < list.length;
+    return `<details class="prep ${kind}" ${open ? 'open' : ''}>
+      <summary><b>${PREP_TITLE[kind]}</b><span class="muted small">${list.length ? `${done}/${list.length} done` : 'empty'}</span></summary>
+      ${list.map((x, k) => `<div class="prep-row ${x.done ? 'done' : ''}">
+        <button class="tick sm" data-act="prep-tick" data-kind="${kind}" data-k="${k}" aria-label="Mark done">✓</button>
+        <div class="grow"><div>${esc(x.name)}</div><div class="small muted">${esc(x.amount || '')}</div></div>
+        <a class="icon-btn vid-ic ${x.video ? '' : 'yt-search'}" href="${esc(prepVideo(x))}" target="_blank" rel="noopener" aria-label="How to video">${x.video ? '▶' : '🔍'}</a>
+      </div>`).join('')}
+      ${list.length ? '' : '<p class="small muted">No exercises here. Add some in the routine editor.</p>'}
+    </details>`;
   }
 
   function entryCard(en, i) {
@@ -218,7 +251,7 @@
         <div class="row">
           <button class="icon-btn" data-act="move-entry" data-dir="-1" data-i="${i}" aria-label="Move up">↑</button>
           <button class="icon-btn" data-act="move-entry" data-dir="1" data-i="${i}" aria-label="Move down">↓</button>
-          <a class="icon-btn vid-ic ${videoFor(e, en.levelIndex).found ? '' : 'search'}" href="${esc(videoFor(e, en.levelIndex).url)}" target="_blank" rel="noopener" aria-label="How to video">${videoFor(e, en.levelIndex).found ? '▶' : '🔍'}</a>
+          <a class="icon-btn vid-ic ${videoFor(e, en.levelIndex).found ? '' : 'yt-search'}" href="${esc(videoFor(e, en.levelIndex).url)}" target="_blank" rel="noopener" aria-label="How to video">${videoFor(e, en.levelIndex).found ? '▶' : '🔍'}</a>
           <button class="icon-btn" data-act="swap-entry" data-i="${i}" aria-label="Swap exercise">⇄</button>
           <button class="icon-btn" data-act="remove-entry" data-i="${i}" aria-label="Remove">✕</button>
         </div>
@@ -283,7 +316,9 @@
       }
     }
 
-    const workout = { id: a.id, routineId: a.routineId, name: a.name, date: a.start, end: Date.now(), notes: a.notes, entries };
+    const workout = { id: a.id, routineId: a.routineId, name: a.name, date: a.start, end: Date.now(), notes: a.notes, entries,
+      warmupDone: (a.warmup || []).filter((x) => x.done).length, warmupTotal: (a.warmup || []).length,
+      cooldownDone: (a.cooldown || []).filter((x) => x.done).length, cooldownTotal: (a.cooldown || []).length };
     state.workouts.push(workout);
     const routine = routineById(a.routineId);
     const changed = routine && JSON.stringify(routine.items.map((i) => i.exerciseId)) !== JSON.stringify(a.entries.map((e) => e.exerciseId));
@@ -341,8 +376,28 @@
       </div>
       ${r.items.length > 1 ? '<p class="small muted">Drag ⠿ to change the order. Workouts started from this routine follow it.</p>' : ''}
       <button class="btn block" data-act="ri-add" data-id="${r.id}">+ Add exercise</button>
+      ${prepEditor(r, 'warmup')}
+      ${prepEditor(r, 'cooldown')}
       <button class="btn block danger" data-act="delete-routine" data-id="${r.id}">Delete routine</button>
     </main>`;
+  }
+
+  function prepEditor(r, kind) {
+    const list = r[kind] || [];
+    return `<h2>${PREP_TITLE[kind]}</h2>
+      ${list.map((x, k) => `<div class="item prep-edit">
+        <div class="grow col gap4">
+          <input data-act="prep-field" data-f="name" data-kind="${kind}" data-id="${r.id}" data-k="${k}" value="${esc(x.name)}" aria-label="Exercise">
+          <input data-act="prep-field" data-f="amount" data-kind="${kind}" data-id="${r.id}" data-k="${k}" value="${esc(x.amount || '')}" placeholder="e.g. 30 s or 10 reps" aria-label="Amount">
+        </div>
+        <button class="icon-btn ${x.video ? 'on' : 'off'}" data-act="prep-video" data-kind="${kind}" data-id="${r.id}" data-k="${k}" aria-label="Video link">🔗</button>
+        <div class="col">
+          <button class="icon-btn" data-act="prep-move" data-dir="-1" data-kind="${kind}" data-id="${r.id}" data-k="${k}" aria-label="Move up">↑</button>
+          <button class="icon-btn" data-act="prep-move" data-dir="1" data-kind="${kind}" data-id="${r.id}" data-k="${k}" aria-label="Move down">↓</button>
+        </div>
+        <button class="icon-btn" data-act="prep-remove" data-kind="${kind}" data-id="${r.id}" data-k="${k}" aria-label="Remove">✕</button>
+      </div>`).join('')}
+      <button class="btn small" data-act="prep-add" data-kind="${kind}" data-id="${r.id}">+ Add ${PREP_TITLE[kind].toLowerCase()} exercise</button>`;
   }
 
   // ---------- Exercises ----------
@@ -486,6 +541,7 @@
         <p class="small muted">Level ${en.levelIndex + 1}: ${esc(en.levelName)}</p>
         <p>${en.sets.map((s, i) => `<span class="pill">${i + 1}: ${s.value}${en.type === 'hold' ? 's' : ''}</span>`).join(' ')}</p>
       </section>`).join('')}
+      ${w.warmupTotal || w.cooldownTotal ? `<p class="small muted">Warm-up ${w.warmupDone}/${w.warmupTotal} · Cool-down ${w.cooldownDone}/${w.cooldownTotal}</p>` : ''}
       ${w.notes ? `<h2>Notes</h2><p>${esc(w.notes)}</p>` : ''}
       <button class="btn block danger" data-act="delete-workout" data-id="${w.id}">Delete this workout</button>
     </main>`;
@@ -626,10 +682,32 @@
         r.items = finishSheetActive.entries.map((en) => ({ exerciseId: en.exerciseId, sets: en.target.sets, reps: en.target.reps }));
         save(); t.parentElement.innerHTML = `<p>✓ "${esc(r.name)}" updated.</p>`; break;
       }
+      case 'prep-tick': {
+        const x = a[d.kind][Number(d.k)]; x.done = !x.done; save(); render(); break;
+      }
+      case 'prep-add': {
+        const r = routineById(d.id); r[d.kind] = r[d.kind] || [];
+        r[d.kind].push({ name: 'New exercise', amount: '30 s' }); save(); render(); break;
+      }
+      case 'prep-remove': routineById(d.id)[d.kind].splice(Number(d.k), 1); save(); render(); break;
+      case 'prep-move': {
+        const list = routineById(d.id)[d.kind], k = Number(d.k), j = k + Number(d.dir);
+        if (j < 0 || j >= list.length) return;
+        [list[k], list[j]] = [list[j], list[k]]; save(); render(); break;
+      }
+      case 'prep-video': {
+        const x = routineById(d.id)[d.kind][Number(d.k)];
+        const url = prompt(`Video link for "${x.name}" (leave empty to use a YouTube search)`, x.video || '');
+        if (url === null) return;
+        const u = url.trim();
+        if (u && !isUrl(u)) { alert('That does not look like a link. It should start with https://'); return; }
+        if (u) x.video = u; else delete x.video;
+        save(); render(); break;
+      }
       case 'new-routine': {
         const name = prompt('Routine name', 'New routine');
         if (!name) return;
-        const r = { id: uid(), name: name.trim(), items: [] };
+        const r = { id: uid(), name: name.trim(), items: [], warmup: [], cooldown: [] };
         state.routines.push(r); save(); go('#/routine/' + r.id); break;
       }
       case 'delete-routine':
@@ -730,6 +808,7 @@
       }
       case 'notes': a.notes = t.value; save(); break;
       case 'routine-name': routineById(d.id).name = t.value; save(); break;
+      case 'prep-field': routineById(d.id)[d.kind][Number(d.k)][d.f] = t.value; save(); break;
       case 'pick-search': renderPicker(d.cat, t.value); break;
       case 'ex-field': if (t.tagName === 'INPUT') { exById(d.id)[d.f] = t.value; save(); } break;
     }
