@@ -29,7 +29,23 @@
       id: r.id, name: r.name,
       items: r.items.map((id) => ({ exerciseId: id, sets: byId[id].target.sets, reps: byId[id].target.reps })),
     }));
-    return { version: 1, exercises, routines, workouts: [], active: null, settings: { restSeconds: 90 } };
+    const st = { version: 1, exercises, routines, workouts: [], active: null, settings: { restSeconds: 90 } };
+    applySeedVideos(st);
+    return st;
+  }
+
+  // Fill in starter "how to" links only where nothing was set yet (an empty string counts as set).
+  function applySeedVideos(st) {
+    if (typeof SEED_VIDEOS === 'undefined') return;
+    for (const e of st.exercises) {
+      const v = SEED_VIDEOS[e.id];
+      e.levelVideos = e.levelVideos || {};
+      if (!v) continue;
+      if (e.video === undefined) e.video = v.video || '';
+      for (const [name, url] of Object.entries(v.levels || {})) {
+        if (e.levels.includes(name) && e.levelVideos[name] === undefined) e.levelVideos[name] = url;
+      }
+    }
   }
 
   function load() {
@@ -38,6 +54,7 @@
       if (raw) {
         const s = JSON.parse(raw);
         s.settings = Object.assign({ restSeconds: 90 }, s.settings);
+        applySeedVideos(s);
         return s;
       }
     } catch (e) { console.error('Could not read saved data', e); }
@@ -50,6 +67,19 @@
 
   const exById = (id) => state.exercises.find((e) => e.id === id);
   const routineById = (id) => state.routines.find((r) => r.id === id);
+
+  // Video for an exercise at a level: the level's own link, else the exercise link, else a YouTube search.
+  function videoFor(e, levelIndex) {
+    const lvl = e.levels[levelIndex ?? e.level];
+    const own = (e.levelVideos && e.levelVideos[lvl]) || e.video;
+    if (own) return { url: own, found: true };
+    return { url: 'https://www.youtube.com/results?search_query=' + encodeURIComponent(`${lvl || e.name} calisthenics how to`), found: false };
+  }
+  const isUrl = (u) => /^https?:\/\/\S+$/i.test(u);
+  function videoBtn(e, levelIndex, cls = 'btn small') {
+    const v = videoFor(e, levelIndex);
+    return `<a class="${cls} vid ${v.found ? '' : 'search'}" href="${esc(v.url)}" target="_blank" rel="noopener">${v.found ? '▶ How to' : '🔍 Search on YouTube'}</a>`;
+  }
 
   // Last logged entry for an exercise (optionally excluding a workout id)
   function lastEntry(exerciseId) {
@@ -188,6 +218,7 @@
         <div class="row">
           <button class="icon-btn" data-act="move-entry" data-dir="-1" data-i="${i}" aria-label="Move up">↑</button>
           <button class="icon-btn" data-act="move-entry" data-dir="1" data-i="${i}" aria-label="Move down">↓</button>
+          <a class="icon-btn vid-ic ${videoFor(e, en.levelIndex).found ? '' : 'search'}" href="${esc(videoFor(e, en.levelIndex).url)}" target="_blank" rel="noopener" aria-label="How to video">${videoFor(e, en.levelIndex).found ? '▶' : '🔍'}</a>
           <button class="icon-btn" data-act="swap-entry" data-i="${i}" aria-label="Swap exercise">⇄</button>
           <button class="icon-btn" data-act="remove-entry" data-i="${i}" aria-label="Remove">✕</button>
         </div>
@@ -324,7 +355,7 @@
       <div class="seg">${CATEGORIES.map((c) => `<a href="#/exercises/${c.id}" class="${c.id === cat ? 'on' : ''}">${c.name}</a>`).join('')}</div>
       ${cat === 'skills' && !list.length ? '<p class="muted">Skills (handstand, L-sit and more) are coming later. You can already add your own with the button below.</p>' : ''}
       ${Object.entries(groups).map(([g, es]) => `<h2>${esc(g)}</h2>${es.map((e) => `
-        <a class="card" href="#/exercise/${e.id}"><strong>${esc(e.name)}</strong>
+        <a class="card" href="#/exercise/${e.id}"><strong>${esc(e.name)}${e.video || Object.values(e.levelVideos || {}).some(Boolean) ? ' <span class="badge">▶</span>' : ''}</strong>
         <span class="muted">Level ${e.level + 1}/${e.levels.length}: ${esc(e.levels[e.level])} · ${fmtTarget(e.target, e)}</span></a>`).join('')}`).join('')}
       <button class="btn block" data-act="new-exercise" data-cat="${cat}">+ New exercise</button>
     </main>`;
@@ -341,6 +372,8 @@
         <div class="stat"><b>${fmtTarget(e.target, e)}</b><span>target</span></div>
         <div class="stat"><b>${hist.length}</b><span>sessions</span></div>
       </div>
+      <div class="howto">${videoBtn(e, e.level, 'btn block primary')}
+        <p class="small muted">${videoFor(e, e.level).found ? `Video for ${esc(e.levels[e.level])}.` : 'No video saved for this level yet. Add one with 🔗 below.'}</p></div>
       <h2>Progress</h2>
       ${chart(hist, e)}
       ${hist.length ? `<a class="btn small" href="#/progress/${e.id}">Full progress charts ›</a>` : ''}
@@ -348,6 +381,8 @@
       <ol class="ladder">
         ${e.levels.map((l, i) => `<li class="${i === e.level ? 'cur' : ''}">
           <button class="lvl" data-act="set-level" data-id="${e.id}" data-to="${i}">${esc(l)}${i === e.level ? ' <em>current</em>' : ''}</button>
+          ${e.levelVideos && e.levelVideos[l] ? `<a class="icon-btn play" href="${esc(e.levelVideos[l])}" target="_blank" rel="noopener" aria-label="Watch video">▶</a>` : ''}
+          <button class="icon-btn ${e.levelVideos && e.levelVideos[l] ? 'on' : ''}" data-act="lvl-video" data-id="${e.id}" data-i="${i}" aria-label="Set video link">🔗</button>
           <button class="icon-btn" data-act="lvl-move" data-id="${e.id}" data-i="${i}" data-dir="-1" aria-label="Move up">↑</button>
           <button class="icon-btn" data-act="lvl-rename" data-id="${e.id}" data-i="${i}" aria-label="Rename">✎</button>
           <button class="icon-btn" data-act="lvl-delete" data-id="${e.id}" data-i="${i}" aria-label="Delete">✕</button>
@@ -360,6 +395,8 @@
         <label class="field"><span>Category</span><select data-act="ex-field" data-f="category" data-id="${e.id}">
           ${CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === e.category ? 'selected' : ''}>${c.name}</option>`).join('')}</select></label>
         <label class="field"><span>Muscle group</span><input data-act="ex-field" data-f="group" data-id="${e.id}" value="${esc(e.group)}"></label>
+        <label class="field full"><span>Video link (used when a level has no video of its own)</span>
+          <input type="url" inputmode="url" placeholder="https://www.youtube.com/shorts/..." data-act="ex-video" data-id="${e.id}" value="${esc(e.video || '')}"></label>
         <label class="field"><span>Equipment</span><input data-act="ex-field" data-f="equipment" data-id="${e.id}" value="${esc(e.equipment)}"></label>
         <label class="field"><span>Measured in</span><select data-act="ex-field" data-f="type" data-id="${e.id}">
           <option value="reps" ${e.type === 'reps' ? 'selected' : ''}>Reps</option>
@@ -628,11 +665,23 @@
         if (!name) return;
         exById(d.id).levels.push(name.trim()); save(); render(); break;
       }
+      case 'lvl-video': {
+        const e = exById(d.id), lvl = e.levels[i];
+        e.levelVideos = e.levelVideos || {};
+        const url = prompt(`Video link for "${lvl}" (leave empty to remove)`, e.levelVideos[lvl] || '');
+        if (url === null) return;
+        const u = url.trim();
+        if (u && !isUrl(u)) { alert('That does not look like a link. It should start with https://'); return; }
+        e.levelVideos[lvl] = u; save(); render(); break;
+      }
       case 'lvl-rename': {
         const e = exById(d.id);
         const name = prompt('Rename level', e.levels[i]);
         if (!name) return;
-        e.levels[i] = name.trim(); save(); render(); break;
+        const old = e.levels[i];
+        e.levels[i] = name.trim();
+        if (e.levelVideos && e.levelVideos[old] !== undefined && old !== e.levels[i]) { e.levelVideos[e.levels[i]] = e.levelVideos[old]; delete e.levelVideos[old]; }
+        save(); render(); break;
       }
       case 'lvl-delete': {
         const e = exById(d.id);
@@ -691,6 +740,11 @@
     const a = state.active;
     const pos = (v, min = 1) => Math.max(min, Math.round(Number(v) || min));
     switch (d.act) {
+      case 'ex-video': {
+        const u = t.value.trim();
+        if (u && !isUrl(u)) { alert('That does not look like a link. It should start with https://'); t.value = exById(d.id).video || ''; return; }
+        exById(d.id).video = u; save(); render(); break;
+      }
       case 'prog-ex': go('#/progress/' + t.value); break;
       case 'level': a.entries[Number(d.i)].levelIndex = Number(t.value); save(); render(); break;
       case 'ri-sets': routineById(d.id).items[Number(d.i)].sets = pos(t.value); save(); break;

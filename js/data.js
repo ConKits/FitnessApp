@@ -71,3 +71,33 @@ const SEED_ROUTINES = [
   { id: 'r-pull', name: 'Pull day', items: ['pull-up', 'ring-row', 'chin-up', 'ring-curl', 'ring-face-pull'] },
   { id: 'r-legs', name: 'Leg day', items: ['squat', 'split-squat', 'nordic-curl', 'glute-bridge', 'calf-raise'] },
 ];
+
+// "How to" videos (Calixpert YouTube shorts, matched by title on the channel).
+// `video` is the exercise's general video; `levels` maps a progression name to its own video.
+// These are merged into saved data only where no link was set yet, so your own links are never replaced.
+const yt = (id) => `https://www.youtube.com/shorts/${id}`;
+const SEED_VIDEOS = {
+  'ring-dip': { video: yt('2GEtFoRl2Ig'), levels: { 'Full ring dip': yt('2GEtFoRl2Ig') } },
+  'push-up': {
+    video: yt('RyogUuWb2qE'),
+    levels: {
+      'Standard push-up': yt('RyogUuWb2qE'),
+      'Feet-elevated push-up': yt('x3XztsyxHp4'),
+      'Ring push-up': yt('JVewJEnKxQA'),
+      'Archer push-up': yt('nMqvp-guIPo'),
+      'Pseudo-planche push-up': yt('RQynYEULm2I'),
+    },
+  },
+  'pike-push-up': { video: yt('shEnAXgc9y4'), levels: { 'Pike push-up': yt('shEnAXgc9y4') } },
+  'pull-up': { video: yt('1Hh8HHrYeoo'), levels: { 'Full pull-up': yt('1Hh8HHrYeoo') } },
+  'chin-up': { video: yt('qMeAiDAps50'), levels: { 'Full chin-up': yt('qMeAiDAps50') } },
+  'ring-row': { video: yt('4MrjZj2ZijQ'), levels: {} },
+  'ring-face-pull': { video: yt('etTFO23XeC0'), levels: { 'Steep angle': yt('etTFO23XeC0') } },
+  'squat': {
+    video: yt('H9GIaOK2vBc'),
+    levels: { 'Bodyweight squat': yt('H9GIaOK2vBc'), 'Jump squat': yt('H4mVcGRmQhI'), 'Full pistol squat': yt('pl7uLvo4EVM') },
+  },
+  'split-squat': { video: yt('XuyvNUv7jec'), levels: { 'Bulgarian split squat': yt('XuyvNUv7jec') } },
+  'glute-bridge': { video: yt('omXcDmLBtzc'), levels: {} },
+  'calf-raise': { video: yt('hzugds_d2Hk'), levels: {} },
+};

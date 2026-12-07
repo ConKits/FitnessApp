@@ -1,5 +1,14 @@
 # Dev log
 
+## 2026-12-07 — v1.3.0
+
+- "How to" videos: each exercise has a video link, and each progression level can have its own.
+  ▶ How to button on the exercise page and ▶ in the workout view open the video (YouTube app on phones).
+  Without a link, the button searches YouTube for that level instead.
+- ▶ badge in the exercise library for exercises with a video. 🔗 on each level sets or removes its link.
+- Starter links: Calixpert shorts matched by title for 11 exercises. They are only filled in where
+  no link was saved yet, so your own links are never replaced.
+
 ## 2026-12-07 — v1.2.0
 
 - New Progress tab with a time range filter (4 weeks, 3 months, all time).
