@@ -1,5 +1,10 @@
 # Dev log
 
+## 2026-12-07 — v1.0.1
+
+- Targets now read reps first, then sets (for example "10 reps × 3 sets") in the exercise editor,
+  routine editor, exercise list, workout screen and level-up suggestions.
+
 ## 2026-12-07 — v1.0.0 (first draft)
 
 - Built the app as a no-build static PWA (HTML, CSS, plain JavaScript); data in localStorage.

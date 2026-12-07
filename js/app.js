@@ -16,6 +16,8 @@
   const fmtShort = (ts) => new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   const unit = (exr) => (exr && exr.type === 'hold' ? 's' : '');
   const unitWord = (exr) => (exr && exr.type === 'hold' ? 'seconds' : 'reps');
+  // Targets are shown reps first, then sets: "10 reps × 3 sets"
+  const fmtTarget = (t, exr) => `${t.reps}${exr && exr.type === 'hold' ? 's' : ' reps'} × ${t.sets} sets`;
 
   // ---------- state ----------
   function seed() {
@@ -189,7 +191,7 @@
           ${e.levels.map((l, li) => `<option value="${li}" ${li === en.levelIndex ? 'selected' : ''}>${li + 1}. ${esc(l)}${li === e.level ? ' (current)' : ''}</option>`).join('')}
         </select>
       </label>
-      <p class="small muted">Target ${en.target.sets} × ${en.target.reps}${u} · Last: ${prevTxt}</p>
+      <p class="small muted">Target ${fmtTarget(en.target, e)} · Last: ${prevTxt}</p>
       <div class="sets">
         ${en.sets.map((s, si) => `
           <div class="set ${s.done ? 'done' : ''}">
@@ -226,7 +228,7 @@
         suggestions.push({ exerciseId: e.id, to: en.levelIndex, text: `You trained ${e.name} at "${en.levelName}". Make that your current level?` });
       } else if (en.levelIndex === e.level && en.sets.length >= en.target.sets &&
         en.sets.slice(0, en.target.sets).every((s) => s.value >= en.target.reps) && e.level < e.levels.length - 1) {
-        suggestions.push({ exerciseId: e.id, to: e.level + 1, text: `You hit ${en.target.sets} × ${en.target.reps}${unit(e)} on ${e.name}. Move up to "${e.levels[e.level + 1]}"?` });
+        suggestions.push({ exerciseId: e.id, to: e.level + 1, text: `You hit ${fmtTarget(en.target, e)} on ${e.name}. Move up to "${e.levels[e.level + 1]}"?` });
       }
     }
 
@@ -277,10 +279,9 @@
         if (!e) return '';
         return `<div class="item">
           <div class="grow"><strong>${esc(e.name)}</strong><div class="small muted">${esc(e.levels[e.level])}</div></div>
-          <input class="num" type="number" min="1" inputmode="numeric" value="${it.sets}" data-act="ri-sets" data-id="${r.id}" data-i="${i}" aria-label="Sets">
+          <label class="tgt"><input class="num" type="number" min="1" inputmode="numeric" value="${it.reps}" data-act="ri-reps" data-id="${r.id}" data-i="${i}" aria-label="${unitWord(e)}"><span>${unit(e) || 'reps'}</span></label>
           <span>×</span>
-          <input class="num" type="number" min="1" inputmode="numeric" value="${it.reps}" data-act="ri-reps" data-id="${r.id}" data-i="${i}" aria-label="${unitWord(e)}">
-          <span class="small">${unit(e) || 'reps'}</span>
+          <label class="tgt"><input class="num" type="number" min="1" inputmode="numeric" value="${it.sets}" data-act="ri-sets" data-id="${r.id}" data-i="${i}" aria-label="Sets"><span>sets</span></label>
           <div class="col">
             <button class="icon-btn" data-act="ri-move" data-dir="-1" data-id="${r.id}" data-i="${i}" aria-label="Move up">↑</button>
             <button class="icon-btn" data-act="ri-move" data-dir="1" data-id="${r.id}" data-i="${i}" aria-label="Move down">↓</button>
@@ -304,7 +305,7 @@
       ${cat === 'skills' && !list.length ? '<p class="muted">Skills (handstand, L-sit and more) are coming later. You can already add your own with the button below.</p>' : ''}
       ${Object.entries(groups).map(([g, es]) => `<h2>${esc(g)}</h2>${es.map((e) => `
         <a class="card" href="#/exercise/${e.id}"><strong>${esc(e.name)}</strong>
-        <span class="muted">Level ${e.level + 1}/${e.levels.length}: ${esc(e.levels[e.level])} · ${e.target.sets} × ${e.target.reps}${unit(e)}</span></a>`).join('')}`).join('')}
+        <span class="muted">Level ${e.level + 1}/${e.levels.length}: ${esc(e.levels[e.level])} · ${fmtTarget(e.target, e)}</span></a>`).join('')}`).join('')}
       <button class="btn block" data-act="new-exercise" data-cat="${cat}">+ New exercise</button>
     </main>`;
   }
@@ -317,7 +318,7 @@
     return header(e.name, { back: '#/exercises/' + e.category }) + `<main>
       <div class="stat-row">
         <div class="stat"><b>${e.level + 1}/${e.levels.length}</b><span>current level</span></div>
-        <div class="stat"><b>${e.target.sets} × ${e.target.reps}${u}</b><span>target</span></div>
+        <div class="stat"><b>${fmtTarget(e.target, e)}</b><span>target</span></div>
         <div class="stat"><b>${hist.length}</b><span>sessions</span></div>
       </div>
       <h2>Progress</h2>
@@ -342,9 +343,9 @@
         <label class="field"><span>Measured in</span><select data-act="ex-field" data-f="type" data-id="${e.id}">
           <option value="reps" ${e.type === 'reps' ? 'selected' : ''}>Reps</option>
           <option value="hold" ${e.type === 'hold' ? 'selected' : ''}>Hold (seconds)</option></select></label>
-        <label class="field"><span>Target sets × ${unitWord(e)}</span><div class="row">
-          <input class="num" type="number" min="1" data-act="ex-target" data-f="sets" data-id="${e.id}" value="${e.target.sets}"> ×
-          <input class="num" type="number" min="1" data-act="ex-target" data-f="reps" data-id="${e.id}" value="${e.target.reps}"></div></label>
+        <label class="field"><span>Target ${unitWord(e)} × sets</span><div class="row">
+          <input class="num" type="number" min="1" data-act="ex-target" data-f="reps" data-id="${e.id}" value="${e.target.reps}" aria-label="${unitWord(e)}"> ×
+          <input class="num" type="number" min="1" data-act="ex-target" data-f="sets" data-id="${e.id}" value="${e.target.sets}" aria-label="Sets"></div></label>
       </div>
       <h2>Log</h2>
       ${hist.length ? hist.slice().reverse().map(({ workout, entry }) => `

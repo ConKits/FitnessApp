@@ -9,7 +9,7 @@ and can be installed on a phone's home screen. Everything is stored on the devic
   Each exercise has a ladder of progressions from easier to harder. The ladders start at an
   intermediate level (for example full pull-ups at 3 × 3 and full ring dips at 3 × 10).
 - **Routines**: Push day, Pull day and Leg day to start with. Rename them, add or remove exercises,
-  reorder them and change sets × reps.
+  reorder them and change reps × sets.
 - **Workouts**: start from a routine, then adapt it on the fly: pick the level you are doing,
   add/remove sets, add, swap or reorder exercises. Tick a set to log it (an empty box logs the
   planned number). A rest timer starts after each set.
