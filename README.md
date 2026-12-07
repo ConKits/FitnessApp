@@ -15,6 +15,7 @@ and can be installed on a phone's home screen. Everything is stored on the devic
   planned number). A rest timer starts after each set.
 - **Progress**: when you hit the target at your current level, the app suggests moving up a level.
   Each exercise page shows a chart of your best set per session and the full log.
+- **Progress** tab: weekly overview, calendar, category balance, level-ups and per-exercise charts.
 - **History** of every workout, and a JSON **backup/restore** in Settings.
 
 ## Run it

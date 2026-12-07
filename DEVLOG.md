@@ -1,5 +1,16 @@
 # Dev log
 
+## 2026-12-07 — v1.2.0
+
+- New Progress tab with a time range filter (4 weeks, 3 months, all time).
+  - Overview: workouts, weekly streak, average workout time, total reps.
+  - Workouts per week (bar chart), training-days calendar heatmap,
+    weekly reps split by Push / Pull / Legs (stacked bars), recent level-ups.
+  - Per exercise: total reps and best set per workout with level-change markers,
+    personal records per level, and a data table.
+- Charts show details on hover (desktop) or tap (phone).
+- Exercise page links to its full progress charts.
+
 ## 2026-12-07 — v1.1.0
 
 - Live workout timer at the top of the workout screen.

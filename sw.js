@@ -1,6 +1,6 @@
 // Offline cache. Bump VERSION whenever app files change.
-const VERSION = 'fitnotes-v1.1.0';
-const FILES = ['./', './index.html', './css/styles.css', './js/data.js', './js/app.js',
+const VERSION = 'fitnotes-v1.2.0';
+const FILES = ['./', './index.html', './css/styles.css', './js/data.js', './js/progress.js', './js/app.js',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

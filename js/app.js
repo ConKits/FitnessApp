@@ -87,7 +87,7 @@
   }
 
   function tabs(active) {
-    const t = [['workout', 'Workout', '▶'], ['routines', 'Routines', '☰'], ['exercises', 'Exercises', '◆'], ['history', 'History', '◷']];
+    const t = [['workout', 'Workout', '▶'], ['routines', 'Routines', '☰'], ['exercises', 'Exercises', '◆'], ['progress', 'Progress', '↗'], ['history', 'History', '◷']];
     return `<nav class="tabs">${t.map(([id, label, ic]) =>
       `<a href="#/${id}" class="${active === id ? 'on' : ''}"><span>${ic}</span>${label}</a>`).join('')}</nav>`;
   }
@@ -101,6 +101,7 @@
       case 'routine': html = viewRoutine(r.id); tab = 'routines'; break;
       case 'exercises': html = viewExercises(r.id); break;
       case 'exercise': html = viewExercise(r.id); tab = 'exercises'; break;
+      case 'progress': html = viewProgress(r.id); break;
       case 'history': html = viewHistory(); break;
       case 'session': html = viewSession(r.id); tab = 'history'; break;
       case 'settings': html = viewSettings(); tab = ''; break;
@@ -342,6 +343,7 @@
       </div>
       <h2>Progress</h2>
       ${chart(hist, e)}
+      ${hist.length ? `<a class="btn small" href="#/progress/${e.id}">Full progress charts ›</a>` : ''}
       <h2>Progressions <span class="small muted">(tap one to make it current)</span></h2>
       <ol class="ladder">
         ${e.levels.map((l, i) => `<li class="${i === e.level ? 'cur' : ''}">
@@ -393,6 +395,37 @@
     </svg>
     <p class="small muted">Best set per session. The number in each dot is the progression level you trained at.</p>`;
   }
+
+  // ---------- Progress ----------
+  let progRange = '4w';
+  function viewProgress(exerciseId) {
+    return header('Progress') + `<main>${window.FitProgress.render(state, { range: progRange, exercise: exerciseId })}</main>`;
+  }
+
+  // Tooltip for any chart element carrying data-tip (hover on desktop, tap on phone)
+  const $tip = document.createElement('div');
+  $tip.className = 'tip'; $tip.hidden = true; document.body.appendChild($tip);
+  function showTip(el, x, y) {
+    $tip.textContent = el.getAttribute('data-tip');
+    $tip.hidden = false;
+    const w = $tip.offsetWidth, h = $tip.offsetHeight;
+    $tip.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, x - w / 2)) + 'px';
+    $tip.style.top = Math.max(8, y - h - 14) + 'px';
+    document.querySelectorAll('.tip-on').forEach((n) => n.classList.remove('tip-on'));
+    el.classList.add('tip-on');
+  }
+  function hideTip() { $tip.hidden = true; document.querySelectorAll('.tip-on').forEach((n) => n.classList.remove('tip-on')); }
+  document.addEventListener('pointermove', (ev) => {
+    if (ev.pointerType === 'touch') return;
+    const el = ev.target.closest && ev.target.closest('svg [data-tip]');
+    if (el) showTip(el, ev.clientX, ev.clientY); else if (!$tip.hidden) hideTip();
+  });
+  document.addEventListener('pointerdown', (ev) => {
+    const el = ev.target.closest && ev.target.closest('svg [data-tip]');
+    if (el) showTip(el, ev.clientX, ev.clientY); else hideTip();
+  });
+  window.addEventListener('scroll', hideTip, { passive: true });
+  window.addEventListener('hashchange', hideTip);
 
   // ---------- History ----------
   function viewHistory() {
@@ -632,6 +665,7 @@
         break;
       case 'pick': { const cb = pickCb; closeSheet(); cb && cb(d.id); render(); break; }
       case 'pick-cat': renderPicker(d.cat, ''); break;
+      case 'prog-range': progRange = d.range; render(); break;
       case 'add-rest': timerEnd += 30000; tickTimer(); break;
       case 'stop-timer': stopTimer(); break;
     }
@@ -657,6 +691,7 @@
     const a = state.active;
     const pos = (v, min = 1) => Math.max(min, Math.round(Number(v) || min));
     switch (d.act) {
+      case 'prog-ex': go('#/progress/' + t.value); break;
       case 'level': a.entries[Number(d.i)].levelIndex = Number(t.value); save(); render(); break;
       case 'ri-sets': routineById(d.id).items[Number(d.i)].sets = pos(t.value); save(); break;
       case 'ri-reps': routineById(d.id).items[Number(d.i)].reps = pos(t.value); save(); break;
