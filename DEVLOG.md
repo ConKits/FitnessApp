@@ -1,5 +1,9 @@
 # Dev log
 
+## 2026-12-07 — v1.5.1
+
+- Fixed: sync showed "Unexpected end of JSON input" because the cloud answers saves with an empty body.
+
 ## 2026-12-07 — v1.5.0
 
 - Cloud sync with Supabase (Settings → Cloud sync): sign in with email and password, data syncs

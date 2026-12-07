@@ -88,7 +88,9 @@
       if (j.code === 'PGRST205' || j.code === '42P01') throw new Error('The cloud table is missing. Run the setup SQL in Supabase first.');
       throw new Error(j.message || `Sync failed (${r.status})`);
     }
-    return r.status === 204 || r.status === 201 ? null : r.json();
+    // Upserts answer with an empty body (status 200, 201 or 204), so only parse when there is text.
+    const text = await r.text();
+    return text ? JSON.parse(text) : null;
   }
 
   // What goes to the cloud: everything except the in-progress workout.
