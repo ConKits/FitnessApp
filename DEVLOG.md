@@ -1,5 +1,11 @@
 # Dev log
 
+## 2026-12-07 — v1.5.2
+
+- Updates now reach phones reliably: the service worker skips the browser's HTTP cache, files carry a
+  version query, and the page reloads once when a new version takes over.
+- Settings shows the app version and an "Update app" button that clears the offline cache and reloads.
+
 ## 2026-12-07 — v1.5.1
 
 - Fixed: sync showed "Unexpected end of JSON input" because the cloud answers saves with an empty body.

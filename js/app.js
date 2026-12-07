@@ -4,6 +4,7 @@
   'use strict';
 
   const STORE_KEY = 'fitnotes.v1';
+  const APP_VERSION = '1.5.2'; // keep in step with sw.js and the ?v= in index.html
   const $app = document.getElementById('app');
   const $sheet = document.getElementById('sheet');
   const $timer = document.getElementById('timer');
@@ -606,7 +607,10 @@
       </div>
       <h2>Reset</h2>
       <button class="btn danger" data-act="reset">Erase all data and restore the starter library</button>
-      <p class="small muted">FitNotes v1 · ${state.exercises.length} exercises · ${state.workouts.length} workouts logged</p>
+      <h2>App version</h2>
+      <div class="sync-box"><div><b>FitNotes ${APP_VERSION}</b><div class="small muted">${state.exercises.length} exercises · ${state.workouts.length} workouts logged</div></div>
+        <button class="btn small" data-act="force-update">Update app</button></div>
+      <p class="small muted">"Update app" reloads the newest version. Your data is not touched.</p>
     </main>`;
   }
 
@@ -846,6 +850,16 @@
           state = seed(); state.deletedWorkouts = gone; save(); go('#/workout'); render();
         }
         break;
+      case 'force-update': {
+        // Drop the offline cache and service worker, then load everything fresh. Data in localStorage stays.
+        t.disabled = true; t.textContent = 'Updating…';
+        const regs = 'serviceWorker' in navigator ? navigator.serviceWorker.getRegistrations() : Promise.resolve([]);
+        Promise.all([
+          regs.then((rs) => Promise.all(rs.map((r) => r.unregister()))),
+          'caches' in window ? caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))) : null,
+        ]).finally(() => location.replace(location.pathname + '?u=' + Date.now() + '#/settings'));
+        break;
+      }
       case 'sync-now': FitSync.syncNow(); break;
       case 'sign-out':
         if (confirm('Sign out on this device? Your data stays on this device and in the cloud.')) { FitSync.signOut(); render(); }
@@ -998,7 +1012,15 @@
   }
   render();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW registration failed', e));
+    // When a new version takes over, reload once so the page runs the new code.
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController && !reloaded) { reloaded = true; location.reload(); }
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+      .then((reg) => reg.update())
+      .catch((e) => console.warn('SW registration failed', e));
   }
   window.__fitnotes = { get state() { return state; } }; // for debugging
 })();
