@@ -15,6 +15,8 @@
   const fmtDate = (ts) => new Date(ts).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
   const fmtShort = (ts) => new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   const unit = (exr) => (exr && exr.type === 'hold' ? 's' : '');
+  const fmtDur = (ms) => { const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;
+    return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec).padStart(2, '0'); };
   const unitWord = (exr) => (exr && exr.type === 'hold' ? 'seconds' : 'reps');
   // Targets are shown reps first, then sets: "10 reps × 3 sets"
   const fmtTarget = (t, exr) => `${t.reps}${exr && exr.type === 'hold' ? 's' : ' reps'} × ${t.sets} sets`;
@@ -157,9 +159,9 @@
   // ---------- Workout: active ----------
   function viewActive() {
     const a = state.active;
-    const mins = Math.floor((Date.now() - a.start) / 60000);
     return header(a.name, { right: `<button class="btn small primary" data-act="finish">Finish</button>` }) + `<main>
-      <p class="muted">Started ${new Date(a.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${mins} min</p>
+      <div class="elapsed"><span class="muted">Workout time</span><b data-since="${a.start}">${fmtDur(Date.now() - a.start)}</b>
+        <span class="muted small">started ${new Date(a.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
       <div data-list="workout">${a.entries.map((en, i) => entryCard(en, i)).join('')}</div>
       ${a.entries.length > 1 ? '<p class="small muted">Drag ⠿ to change the order.</p>' : ''}
       <button class="btn block" data-act="add-entry">+ Add exercise</button>
@@ -181,6 +183,7 @@
       <div class="entry-head">
         <span class="drag" data-drag aria-label="Drag to reorder">⠿</span>
         <a href="#/exercise/${e.id}" class="ex-name grow">${esc(e.name)}</a>
+        ${entryClock(en)}
         <div class="row">
           <button class="icon-btn" data-act="move-entry" data-dir="-1" data-i="${i}" aria-label="Move up">↑</button>
           <button class="icon-btn" data-act="move-entry" data-dir="1" data-i="${i}" aria-label="Move down">↓</button>
@@ -198,15 +201,28 @@
         ${en.sets.map((s, si) => `
           <div class="set ${s.done ? 'done' : ''}">
             <span class="set-n">${si + 1}</span>
-            <input type="number" inputmode="numeric" min="0" data-act="set-val" data-i="${i}" data-s="${si}"
-              value="${s.value ?? ''}" placeholder="${s.plan}" aria-label="Set ${si + 1} ${unitWord(e)}">
-            <span class="unit">${unitWord(e)}</span>
+            <div class="stepper">
+              <button data-act="step" data-dir="-1" data-i="${i}" data-s="${si}" aria-label="One less">−</button>
+              <input type="number" inputmode="numeric" min="0" data-act="set-val" data-i="${i}" data-s="${si}"
+                value="${s.value ?? ''}" placeholder="${s.plan}" aria-label="Set ${si + 1} ${unitWord(e)}">
+              <button data-act="step" data-dir="1" data-i="${i}" data-s="${si}" aria-label="One more">+</button>
+            </div>
+            <span class="unit">${unit(e) || 'reps'}</span>
             <button class="tick" data-act="tick" data-i="${i}" data-s="${si}" aria-label="Mark set done">✓</button>
-            <button class="icon-btn" data-act="remove-set" data-i="${i}" data-s="${si}" aria-label="Remove set">−</button>
+            <button class="icon-btn rm" data-act="remove-set" data-i="${i}" data-s="${si}" aria-label="Remove set">✕</button>
           </div>`).join('')}
       </div>
       <button class="btn small" data-act="add-set" data-i="${i}">+ Set</button>
     </section>`;
+  }
+
+  // Exercise time runs from the end of the previous set you ticked (or the workout start)
+  // until the last set of this exercise is ticked.
+  function entryClock(en) {
+    if (!en.startedAt) return '';
+    const allDone = en.sets.length && en.sets.every((s) => s.done);
+    if (allDone && en.endedAt) return `<span class="ex-clock done" title="Time on this exercise">⏱ ${fmtDur(en.endedAt - en.startedAt)}</span>`;
+    return `<span class="ex-clock" title="Time on this exercise">⏱ <span data-since="${en.startedAt}">${fmtDur(Date.now() - en.startedAt)}</span></span>`;
   }
 
   function finishWorkout() {
@@ -214,7 +230,8 @@
     const entries = a.entries.map((en) => {
       const e = exById(en.exerciseId);
       const sets = en.sets.filter((s) => s.done && s.value != null && s.value !== '').map((s) => ({ value: Number(s.value) }));
-      return { exerciseId: en.exerciseId, name: e.name, type: e.type, levelIndex: en.levelIndex, levelName: e.levels[en.levelIndex], target: en.target, sets };
+      const durationSec = en.startedAt && en.endedAt ? Math.round((en.endedAt - en.startedAt) / 1000) : null;
+      return { exerciseId: en.exerciseId, name: e.name, type: e.type, levelIndex: en.levelIndex, levelName: e.levels[en.levelIndex], target: en.target, sets, durationSec };
     }).filter((en) => en.sets.length);
 
     if (!entries.length) {
@@ -395,7 +412,7 @@
     return header(w.name, { back: '#/history' }) + `<main>
       <p class="muted">${fmtDate(w.date)}${mins ? ' · ' + mins + ' min' : ''}</p>
       ${w.entries.map((en) => `<section class="entry">
-        <div class="entry-head"><a class="ex-name" href="#/exercise/${en.exerciseId}">${esc(en.name)}</a></div>
+        <div class="entry-head"><a class="ex-name" href="#/exercise/${en.exerciseId}">${esc(en.name)}</a>${en.durationSec ? `<span class="ex-clock done">⏱ ${fmtDur(en.durationSec * 1000)}</span>` : ''}</div>
         <p class="small muted">Level ${en.levelIndex + 1}: ${esc(en.levelName)}</p>
         <p>${en.sets.map((s, i) => `<span class="pill">${i + 1}: ${s.value}${en.type === 'hold' ? 's' : ''}</span>`).join(' ')}</p>
       </section>`).join('')}
@@ -458,7 +475,7 @@
   function tickTimer() {
     const left = Math.ceil((timerEnd - Date.now()) / 1000);
     if (left <= 0) {
-      $timer.innerHTML = 'Rest over, next set! <button data-act="stop-timer">OK</button>';
+      $timer.innerHTML = '<div class="t-time">Go! 💪</div><div class="t-lbl">Rest over, next set</div><div class="t-btns"><button data-act="stop-timer">OK</button></div>';
       $timer.classList.add('over');
       if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
       clearInterval(timerInt);
@@ -466,7 +483,8 @@
     }
     $timer.hidden = false;
     $timer.classList.remove('over');
-    $timer.innerHTML = `Rest ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} <button data-act="add-rest">+15s</button><button data-act="stop-timer">Skip</button>`;
+    $timer.innerHTML = `<div class="t-lbl">Rest</div><div class="t-time">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</div>
+      <div class="t-btns"><button data-act="add-rest">+30s</button><button data-act="stop-timer">Skip</button></div>`;
   }
   function stopTimer() { clearInterval(timerInt); $timer.hidden = true; }
 
@@ -502,11 +520,27 @@
         en.sets.push({ plan: last ? (last.value ?? last.plan) : en.target.reps, value: null, done: false });
         save(); render(); break;
       }
+      case 'step': {
+        const s = a.entries[i].sets[Number(d.s)];
+        const base = s.value == null || s.value === '' ? Number(s.plan) || 0 : Number(s.value);
+        s.value = Math.max(0, base + Number(d.dir));
+        save();
+        const inp = t.parentElement.querySelector('input');
+        if (inp) inp.value = s.value;
+        break;
+      }
       case 'remove-set': a.entries[i].sets.splice(Number(d.s), 1); save(); render(); break;
       case 'tick': {
         const s = a.entries[i].sets[Number(d.s)];
+        const en = a.entries[i];
         if (!s.done && (s.value == null || s.value === '')) s.value = s.plan;
         s.done = !s.done;
+        if (s.done) {
+          const now = Date.now();
+          if (!en.startedAt) en.startedAt = a.lastTickAt || a.start;
+          en.endedAt = now;
+          a.lastTickAt = now;
+        }
         save(); render();
         if (s.done) startTimer();
         break;
@@ -598,7 +632,7 @@
         break;
       case 'pick': { const cb = pickCb; closeSheet(); cb && cb(d.id); render(); break; }
       case 'pick-cat': renderPicker(d.cat, ''); break;
-      case 'add-rest': timerEnd += 15000; tickTimer(); break;
+      case 'add-rest': timerEnd += 30000; tickTimer(); break;
       case 'stop-timer': stopTimer(); break;
     }
   });
@@ -689,6 +723,11 @@
   }
   document.addEventListener('pointerup', endDrag);
   document.addEventListener('pointercancel', endDrag);
+
+  // Live clocks: any element with data-since shows time elapsed since that timestamp
+  setInterval(() => {
+    document.querySelectorAll('[data-since]').forEach((el) => { el.textContent = fmtDur(Date.now() - Number(el.dataset.since)); });
+  }, 1000);
 
   // ---------- go ----------
   render();

@@ -1,5 +1,13 @@
 # Dev log
 
+## 2026-12-07 — v1.1.0
+
+- Live workout timer at the top of the workout screen.
+- Per-exercise timer: runs from the end of the previous ticked set (or the workout start) until the
+  last set of the exercise is ticked. Saved with the workout and shown in history.
+- − / + buttons on each set to adjust reps from the planned value.
+- Larger rest timer panel; the extra-time button now adds 30 s instead of 15 s.
+
 ## 2026-12-07 — v1.0.2
 
 - Reorder exercises by dragging the ⠿ handle, in the routine editor and during a workout.
