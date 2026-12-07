@@ -4,7 +4,7 @@
   'use strict';
 
   const STORE_KEY = 'fitnotes.v1';
-  const APP_VERSION = '1.6.0'; // keep in step with sw.js and the ?v= in index.html
+  const APP_VERSION = '1.6.1'; // keep in step with sw.js and the ?v= in index.html
   const $app = document.getElementById('app');
   const $sheet = document.getElementById('sheet');
   const $timer = document.getElementById('timer');
@@ -829,7 +829,7 @@
         Last export: ${state.settings.lastExport ? fmtDate(state.settings.lastExport) : 'never'}.</p>
       <div class="row gap">
         <button class="btn" data-act="export">Export backup</button>
-        <label class="btn">Import backup<input type="file" accept="application/json" data-act="import" hidden></label>
+        <label class="btn">Import backup<input type="file" accept="application/json,.json,text/plain" data-act="import" hidden></label>
       </div>
       <h2>Reset</h2>
       <button class="btn danger" data-act="reset">Erase all data and restore the starter library</button>
@@ -1193,6 +1193,7 @@
         f.text().then((txt) => {
           const s = JSON.parse(txt);
           if (!s.exercises || !s.workouts || !s.routines) throw new Error('Not a FitNotes backup');
+          t.value = ''; // allow picking the same file again
           const have = new Set(state.workouts.map((w) => w.id));
           const fresh = s.workouts.filter((w) => !have.has(w.id)).length;
           if (!confirm(`Import this backup?\n\nIt has ${s.workouts.length} workout${s.workouts.length === 1 ? '' : 's'} (${fresh} not on this device yet). They are added to your history, and the exercises, routines and settings from the file replace the current ones.`)) return;
@@ -1212,7 +1213,7 @@
           applySeedVideos(state); applySeedPrep(state);
           save();
           if (window.FitSync && FitSync.signedIn) FitSync.syncNow();
-          alert(`Imported. ${state.workouts.length} workout${state.workouts.length === 1 ? '' : 's'} in your history now.`);
+          alert(`Imported ${s.workouts.length} workout${s.workouts.length === 1 ? '' : 's'} from the file. You now have ${state.workouts.length} in your history. (FitNotes ${APP_VERSION}${window.FitSync && FitSync.signedIn ? ', syncing to the cloud' : ''})`);
           go('#/history'); render();
         }).catch((err) => alert('Import failed: ' + err.message));
         break;

@@ -282,3 +282,6 @@ a.icon-btn.vid-ic, a.icon-btn.play { min-width: 0; line-height: 1.2; }
 .chk { width: 26px; height: 26px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--accent-ink); font-weight: 800; font: inherit; cursor: default; }
 button.chk { cursor: pointer; }
 .chk.on { background: var(--accent); border-color: var(--accent); }
+/* Keep scrolled-to and focused elements clear of the fixed bottom tab bar */
+html { scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom)); scroll-padding-top: 70px; }
+main { padding-bottom: calc(130px + env(safe-area-inset-bottom)); }

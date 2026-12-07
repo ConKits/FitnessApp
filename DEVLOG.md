@@ -1,5 +1,11 @@
 # Dev log
 
+## 2026-12-07 — v1.6.1
+
+- Import: the confirmation now says how many workouts were imported and which app version did it;
+  the file picker also accepts files the phone labels as plain text; the same file can be picked twice.
+- Layout: extra bottom space and scroll padding so buttons never sit under the bottom tab bar.
+
 ## 2026-12-07 — v1.6.0
 
 - Skills: L-sit, handstand and muscle-up, each with unlock requirements checked automatically from
