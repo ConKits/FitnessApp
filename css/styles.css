@@ -121,3 +121,6 @@ input.num { width: 64px; text-align: center; }
 @media (max-width: 380px) { .grid2 { grid-template-columns: 1fr; } }
 .item .tgt { display: flex; flex-direction: column; align-items: center; font-size: 11px; color: var(--muted); }
 .item .tgt input.num { width: 56px; font-size: 16px; }
+.drag { touch-action: none; cursor: grab; color: var(--muted); font-size: 22px; line-height: 1; padding: 8px 6px 8px 0; user-select: none; -webkit-user-select: none; }
+.item { padding-left: 8px; }
+.dragging { opacity: .9; outline: 2px solid var(--accent); box-shadow: 0 8px 24px rgba(0,0,0,.5); position: relative; z-index: 2; }

@@ -160,7 +160,8 @@
     const mins = Math.floor((Date.now() - a.start) / 60000);
     return header(a.name, { right: `<button class="btn small primary" data-act="finish">Finish</button>` }) + `<main>
       <p class="muted">Started ${new Date(a.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${mins} min</p>
-      ${a.entries.map((en, i) => entryCard(en, i)).join('')}
+      <div data-list="workout">${a.entries.map((en, i) => entryCard(en, i)).join('')}</div>
+      ${a.entries.length > 1 ? '<p class="small muted">Drag ⠿ to change the order.</p>' : ''}
       <button class="btn block" data-act="add-entry">+ Add exercise</button>
       <label class="field"><span>Notes</span><textarea data-act="notes" rows="2" placeholder="How did it feel?">${esc(a.notes)}</textarea></label>
       <div class="row gap">
@@ -176,9 +177,10 @@
     const prev = lastEntry(en.exerciseId);
     const u = unit(e);
     const prevTxt = prev ? `${esc(prev.entry.levelName)}: ${prev.entry.sets.map((s) => s.value + u).join(', ')} <span class="muted">(${fmtShort(prev.workout.date)})</span>` : 'No previous log';
-    return `<section class="entry" data-i="${i}">
+    return `<section class="entry" data-i="${i}" data-row="${i}">
       <div class="entry-head">
-        <a href="#/exercise/${e.id}" class="ex-name">${esc(e.name)}</a>
+        <span class="drag" data-drag aria-label="Drag to reorder">⠿</span>
+        <a href="#/exercise/${e.id}" class="ex-name grow">${esc(e.name)}</a>
         <div class="row">
           <button class="icon-btn" data-act="move-entry" data-dir="-1" data-i="${i}" aria-label="Move up">↑</button>
           <button class="icon-btn" data-act="move-entry" data-dir="1" data-i="${i}" aria-label="Move down">↓</button>
@@ -274,21 +276,21 @@
       <label class="field"><span>Name</span><input data-act="routine-name" data-id="${r.id}" value="${esc(r.name)}"></label>
       <h2>Exercises</h2>
       ${r.items.length ? '' : '<p class="muted">No exercises yet.</p>'}
+      <div data-list="routine" data-id="${r.id}">
       ${r.items.map((it, i) => {
         const e = exById(it.exerciseId);
         if (!e) return '';
-        return `<div class="item">
+        return `<div class="item" data-row="${i}">
+          <span class="drag" data-drag aria-label="Drag to reorder">⠿</span>
           <div class="grow"><strong>${esc(e.name)}</strong><div class="small muted">${esc(e.levels[e.level])}</div></div>
           <label class="tgt"><input class="num" type="number" min="1" inputmode="numeric" value="${it.reps}" data-act="ri-reps" data-id="${r.id}" data-i="${i}" aria-label="${unitWord(e)}"><span>${unit(e) || 'reps'}</span></label>
           <span>×</span>
           <label class="tgt"><input class="num" type="number" min="1" inputmode="numeric" value="${it.sets}" data-act="ri-sets" data-id="${r.id}" data-i="${i}" aria-label="Sets"><span>sets</span></label>
-          <div class="col">
-            <button class="icon-btn" data-act="ri-move" data-dir="-1" data-id="${r.id}" data-i="${i}" aria-label="Move up">↑</button>
-            <button class="icon-btn" data-act="ri-move" data-dir="1" data-id="${r.id}" data-i="${i}" aria-label="Move down">↓</button>
-          </div>
           <button class="icon-btn" data-act="ri-remove" data-id="${r.id}" data-i="${i}" aria-label="Remove">✕</button>
         </div>`;
       }).join('')}
+      </div>
+      ${r.items.length > 1 ? '<p class="small muted">Drag ⠿ to change the order. Workouts started from this routine follow it.</p>' : ''}
       <button class="btn block" data-act="ri-add" data-id="${r.id}">+ Add exercise</button>
       <button class="btn block danger" data-act="delete-routine" data-id="${r.id}">Delete routine</button>
     </main>`;
@@ -640,6 +642,53 @@
       }
     }
   });
+
+  // ---------- drag to reorder (routine items and workout exercises) ----------
+  let drag = null;
+  document.addEventListener('pointerdown', (ev) => {
+    const h = ev.target.closest('[data-drag]');
+    if (!h) return;
+    const item = h.closest('[data-row]');
+    const list = item && item.parentElement;
+    if (!list || !list.dataset.list) return;
+    ev.preventDefault();
+    const rect = item.getBoundingClientRect();
+    drag = { item, list, from: Number(item.dataset.row), offset: ev.clientY - rect.top, y: ev.clientY };
+    item.classList.add('dragging');
+    h.setPointerCapture(ev.pointerId);
+    drag.scroll = setInterval(autoScroll, 16);
+  });
+  function autoScroll() {
+    if (!drag) return;
+    const edge = 80, h = window.innerHeight;
+    if (drag.y < edge) window.scrollBy(0, -8);
+    else if (drag.y > h - edge - 60) window.scrollBy(0, 8);
+    placeDragged();
+  }
+  function placeDragged() {
+    const others = [...drag.list.children].filter((c) => c.dataset.row != null && c !== drag.item);
+    const before = others.find((c) => { const r = c.getBoundingClientRect(); return drag.y < r.top + r.height / 2; });
+    if (before) { if (drag.item.nextElementSibling !== before) drag.list.insertBefore(drag.item, before); }
+    else if (drag.list.lastElementChild !== drag.item) drag.list.appendChild(drag.item);
+  }
+  document.addEventListener('pointermove', (ev) => {
+    if (!drag) return;
+    drag.y = ev.clientY;
+    placeDragged();
+  });
+  function endDrag() {
+    if (!drag) return;
+    clearInterval(drag.scroll);
+    const rows = [...drag.list.children].filter((c) => c.dataset.row != null);
+    const to = rows.indexOf(drag.item);
+    const { from, list } = drag;
+    drag = null;
+    const arr = list.dataset.list === 'routine' ? routineById(list.dataset.id).items : state.active && state.active.entries;
+    if (arr && to !== from && to >= 0) { const [m] = arr.splice(from, 1); arr.splice(to, 0, m); save(); }
+    render();
+  }
+  document.addEventListener('pointerup', endDrag);
+  document.addEventListener('pointercancel', endDrag);
 
   // ---------- go ----------
   render();

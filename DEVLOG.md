@@ -1,5 +1,10 @@
 # Dev log
 
+## 2026-12-07 — v1.0.2
+
+- Reorder exercises by dragging the ⠿ handle, in the routine editor and during a workout.
+  Workouts started from a routine follow its saved order.
+
 ## 2026-12-07 — v1.0.1
 
 - Targets now read reps first, then sets (for example "10 reps × 3 sets") in the exercise editor,
