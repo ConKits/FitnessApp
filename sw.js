@@ -1,6 +1,6 @@
 // Offline cache. Bump VERSION whenever app files change.
-const VERSION = 'fitnotes-v1.4.0';
-const FILES = ['./', './index.html', './css/styles.css', './js/data.js', './js/progress.js', './js/app.js',
+const VERSION = 'fitnotes-v1.5.0';
+const FILES = ['./', './index.html', './css/styles.css', './js/data.js', './js/progress.js', './js/sync.js', './js/app.js',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -13,6 +13,7 @@ self.addEventListener('activate', (e) => {
 // Network first so updates show up, cache as fallback when offline.
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  if (new URL(e.request.url).origin !== self.location.origin) return; // never cache cloud data
   e.respondWith(
     fetch(e.request).then((res) => {
       const copy = res.clone();

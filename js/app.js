@@ -29,7 +29,7 @@
       id: r.id, name: r.name,
       items: r.items.map((id) => ({ exerciseId: id, sets: byId[id].target.sets, reps: byId[id].target.reps })),
     }));
-    const st = { version: 1, exercises, routines, workouts: [], active: null, settings: { restSeconds: 90 } };
+    const st = { version: 1, updatedAt: 0, exercises, routines, workouts: [], deletedWorkouts: [], active: null, settings: { restSeconds: 90 } };
     applySeedVideos(st);
     applySeedPrep(st);
     return st;
@@ -73,8 +73,10 @@
   }
 
   let state = load();
-  const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(state));
-  save();
+  const persist = () => localStorage.setItem(STORE_KEY, JSON.stringify(state));
+  // Every user change goes through save(): stamps the edit time and queues a cloud sync.
+  const save = () => { state.updatedAt = Date.now(); persist(); if (window.FitSync) FitSync.changed(); };
+  persist();
 
   const exById = (id) => state.exercises.find((e) => e.id === id);
   const routineById = (id) => state.routines.find((r) => r.id === id);
@@ -154,9 +156,23 @@
   }
 
   // ---------- Workout: start ----------
+  // Safety net when cloud sync is off: nudge to export a backup every 7 days.
+  function backupReminder() {
+    if (window.FitSync && FitSync.signedIn) return '';
+    if (!state.workouts.length) return '';
+    const week = 7 * 86400000, now = Date.now();
+    if (now - (state.settings.lastExport || 0) < week || now - (state.settings.backupSnooze || 0) < week) return '';
+    return `<div class="reminder"><b>Back up your workouts</b>
+      <p class="small">${state.settings.lastExport ? 'Your last backup was more than a week ago.' : "You haven't made a backup yet."} Your data lives only on this device. Turn on cloud sync in Settings, or export a backup file.</p>
+      <div class="row gap"><button class="btn small primary" data-act="export">Export backup</button>
+      <a class="btn small" href="#/settings">Cloud sync</a>
+      <button class="btn small" data-act="backup-snooze">Later</button></div></div>`;
+  }
+
   function viewStart() {
     const last = state.workouts[state.workouts.length - 1];
     return header('Workout') + `<main>
+      ${backupReminder()}
       <p class="muted">Pick a routine to start. You can add, remove or swap exercises during the workout.</p>
       <div class="cards">
         ${state.routines.map((r) => `
@@ -548,12 +564,42 @@
   }
 
   // ---------- Settings ----------
+  function syncSection() {
+    if (!window.FitSync) return '';
+    const st = FitSync.status;
+    if (!FitSync.signedIn) {
+      return `<h2>Cloud sync</h2>
+        <p class="muted small">Sign in to keep your data safe in the cloud and use it on your phone and PC. Use the same account on every device.</p>
+        <form class="sync-form" data-form="auth">
+          <input type="email" name="email" autocomplete="email" placeholder="Email" required>
+          <input type="password" name="password" autocomplete="current-password" placeholder="Password (min. 6 characters)" minlength="6" required>
+          <div class="row gap"><button class="btn primary grow" type="submit" name="mode" value="in">Sign in</button>
+          <button class="btn grow" type="submit" name="mode" value="up">Create account</button></div>
+        </form>
+        ${st.error ? `<p class="small err">${esc(st.error)}</p>` : ''}
+        ${authMsg ? `<p class="small ok">${esc(authMsg)}</p>` : ''}`;
+    }
+    const when = st.lastSync ? new Date(st.lastSync).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'not yet';
+    return `<h2>Cloud sync</h2>
+      <div class="sync-box">
+        <div><b>${st.state === 'syncing' ? '⟳ Syncing…' : st.state === 'error' ? '⚠ Not synced' : '✓ Synced'}</b>
+          <div class="small muted">Signed in as ${esc(FitSync.email || '')} · last sync ${when}</div></div>
+        <button class="btn small" data-act="sync-now">Sync now</button>
+      </div>
+      ${st.error ? `<p class="small err">${esc(st.error)}</p>` : ''}
+      <p class="small muted">Changes sync automatically a few seconds after you make them, and when you open the app.</p>
+      <button class="btn small danger" data-act="sign-out">Sign out on this device</button>`;
+  }
+  let authMsg = '';
+
   function viewSettings() {
     return header('Settings', { back: '#/workout', right: '<span></span>' }) + `<main>
       <label class="field"><span>Rest timer after each set (seconds, 0 = off)</span>
         <input type="number" min="0" step="15" data-act="rest" value="${state.settings.restSeconds}"></label>
-      <h2>Backup</h2>
-      <p class="muted small">Your data is stored only on this device, in this browser. Export a backup now and then, and import it on a new phone.</p>
+      ${syncSection()}
+      <h2>Backup file</h2>
+      <p class="muted small">${window.FitSync && FitSync.signedIn ? 'Your data is also kept in your cloud account. A backup file is an extra safety copy.' : 'Without cloud sync, your data is stored only on this device, in this browser. Export a backup now and then.'}
+        Last export: ${state.settings.lastExport ? fmtDate(state.settings.lastExport) : 'never'}.</p>
       <div class="row gap">
         <button class="btn" data-act="export">Export backup</button>
         <label class="btn">Import backup<input type="file" accept="application/json" data-act="import" hidden></label>
@@ -777,7 +823,11 @@
         save(); render(); break;
       }
       case 'delete-workout':
-        if (confirm('Delete this workout from your history?')) { state.workouts = state.workouts.filter((w) => w.id !== d.id); save(); go('#/history'); }
+        if (confirm('Delete this workout from your history?')) {
+          state.workouts = state.workouts.filter((w) => w.id !== d.id);
+          state.deletedWorkouts = [...(state.deletedWorkouts || []), d.id];
+          save(); go('#/history');
+        }
         break;
       case 'export': {
         const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
@@ -785,11 +835,22 @@
         link.href = URL.createObjectURL(blob);
         link.download = `fitnotes-backup-${new Date().toISOString().slice(0, 10)}.json`;
         link.click();
+        state.settings.lastExport = Date.now(); persist(); render();
         break;
       }
       case 'reset':
-        if (confirm('Erase ALL workouts, routines and exercises on this device? Export a backup first if unsure.')) { state = seed(); save(); go('#/workout'); render(); }
+        if (confirm(window.FitSync && FitSync.signedIn
+          ? 'Erase ALL workouts, routines and exercises, on this device AND in your cloud account? Export a backup first if unsure.'
+          : 'Erase ALL workouts, routines and exercises on this device? Export a backup first if unsure.')) {
+          const gone = [...(state.deletedWorkouts || []), ...state.workouts.map((w) => w.id)];
+          state = seed(); state.deletedWorkouts = gone; save(); go('#/workout'); render();
+        }
         break;
+      case 'sync-now': FitSync.syncNow(); break;
+      case 'sign-out':
+        if (confirm('Sign out on this device? Your data stays on this device and in the cloud.')) { FitSync.signOut(); render(); }
+        break;
+      case 'backup-snooze': state.settings.backupSnooze = Date.now(); persist(); render(); break;
       case 'pick': { const cb = pickCb; closeSheet(); cb && cb(d.id); render(); break; }
       case 'pick-cat': renderPicker(d.cat, ''); break;
       case 'prog-range': progRange = d.range; render(); break;
@@ -897,7 +958,44 @@
     document.querySelectorAll('[data-since]').forEach((el) => { el.textContent = fmtDur(Date.now() - Number(el.dataset.since)); });
   }, 1000);
 
+  // ---------- sign-in form ----------
+  document.addEventListener('submit', async (ev) => {
+    const f = ev.target;
+    if (f.dataset.form !== 'auth') return;
+    ev.preventDefault();
+    const mode = ev.submitter && ev.submitter.value;
+    const email = f.email.value.trim(), password = f.password.value;
+    [...f.querySelectorAll('button')].forEach((b) => (b.disabled = true));
+    authMsg = '';
+    try {
+      if (mode === 'up') {
+        const r = await FitSync.signUp(email, password);
+        if (r === 'confirm-email') authMsg = 'Account created. Check your email and tap the confirmation link, then sign in here.';
+      } else {
+        await FitSync.signIn(email, password);
+      }
+    } catch (e) {
+      FitSync.status.error = e.message;
+    }
+    render();
+  });
+
   // ---------- go ----------
+  if (window.FitSync) {
+    FitSync.init({
+      getState: () => state,
+      // Replace local data with the merged copy from the cloud (no new edit stamp, no new sync).
+      setState: (s) => {
+        state = s;
+        state.settings = Object.assign({ restSeconds: 90 }, s.settings);
+        applySeedVideos(state); applySeedPrep(state);
+        persist();
+        const ae = document.activeElement;
+        if (!ae || !/INPUT|TEXTAREA|SELECT/.test(ae.tagName)) render();
+      },
+      rerender: () => { if (route().name === 'settings') render(); },
+    });
+  }
   render();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW registration failed', e));

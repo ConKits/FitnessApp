@@ -26,7 +26,18 @@ and can be installed on a phone's home screen. Everything is stored on the devic
 - On a phone: host the folder on any static host (for example GitHub Pages), open the address
   in the phone's browser and choose "Add to Home Screen" / "Install app".
 
-Data is saved per browser and per device. Use Settings → Export backup to move it.
+Data is saved on the device. To use it on several devices, sign in under Settings → Cloud sync.
+
+## Cloud sync setup (Supabase, one time)
+
+1. In Supabase, open **SQL Editor → New query**, paste `supabase/setup.sql`, and click **Run**.
+2. In **Authentication → URL Configuration**, set **Site URL** to `https://conkits.github.io/FitnessApp/`
+   and add the same address under **Redirect URLs**.
+3. In the app, open Settings → Cloud sync → Create account, confirm the email, then sign in.
+   Sign in with the same account on every device.
+
+The Supabase URL and publishable key are in `js/sync.js`. The publishable key is meant to be public;
+row level security keeps each account's data private.
 
 ## Files
 
@@ -35,6 +46,9 @@ Data is saved per browser and per device. Use Settings → Export backup to move
 | `index.html` | Page shell |
 | `js/data.js` | Starter exercise library and routines (edit this to change the defaults) |
 | `js/app.js` | The app |
+| `js/progress.js` | Progress page charts |
+| `js/sync.js` | Cloud sync (Supabase) |
+| `supabase/setup.sql` | Database table and security policies for sync |
 | `css/styles.css` | Styles |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and install as an app |
 | `DEVLOG.md` | Log of changes |
@@ -44,5 +58,4 @@ Data is saved per browser and per device. Use Settings → Export backup to move
 - Skills category content (handstand, L-sit and more)
 - Exercise explanations and movement GIFs
 - Bodyweight and calorie tracking
-- Sync between devices
 # FitnessApp

@@ -1,5 +1,17 @@
 # Dev log
 
+## 2026-12-07 — v1.5.0
+
+- Cloud sync with Supabase (Settings → Cloud sync): sign in with email and password, data syncs
+  across devices a few seconds after each change and whenever the app is opened.
+  - Offline first: the device copy is the working copy; the cloud holds one JSON document per user.
+  - Merge: workouts are combined from all devices by id (deleted ones stay deleted); library,
+    routines and settings come from the most recently edited copy. The in-progress workout stays on its device.
+  - First sign-in uploads the data already on the device.
+  - Table and row level security policies: `supabase/setup.sql`.
+- Backup reminder on the Workout tab when cloud sync is off and the last export is over a week old.
+- Service worker no longer caches cross-origin (cloud) requests.
+
 ## 2026-12-07 — v1.4.0
 
 - Warm-up and cool-down sections on the workout screen, before and after the main exercises.
