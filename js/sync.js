@@ -98,14 +98,26 @@
 
   // Merge local and cloud: workouts are combined by id (minus deleted ones); everything else
   // (library, routines, settings) comes from whichever copy was edited last.
+  // Older versions stored deleted workouts as a list of ids; treat those as deleted long ago.
+  function tombs(st) {
+    const d = st.deletedWorkouts;
+    if (Array.isArray(d)) return Object.fromEntries(d.map((id) => [id, 1]));
+    return d || {};
+  }
+
   function merge(local, remote) {
     const newer = (remote.updatedAt || 0) > (local.updatedAt || 0) ? remote : local;
     const out = JSON.parse(JSON.stringify(newer));
-    const deleted = new Set([...(local.deletedWorkouts || []), ...(remote.deletedWorkouts || [])]);
+    // Deleted workouts: { id: deletedAt }. A workout saved or imported after its deletion comes back.
+    const deleted = {};
+    for (const src of [tombs(remote), tombs(local)]) for (const [id, t] of Object.entries(src)) deleted[id] = Math.max(deleted[id] || 0, t);
     const byId = new Map();
-    for (const w of [...(remote.workouts || []), ...(local.workouts || [])]) if (!deleted.has(w.id)) byId.set(w.id, w);
-    out.workouts = [...byId.values()].sort((a, b) => a.date - b.date);
-    out.deletedWorkouts = [...deleted];
+    for (const w of [...(remote.workouts || []), ...(local.workouts || [])]) {
+      const prev = byId.get(w.id);
+      if (!prev || (w.touchedAt || 0) >= (prev.touchedAt || 0)) byId.set(w.id, w);
+    }
+    out.workouts = [...byId.values()].filter((w) => !deleted[w.id] || (w.touchedAt || 0) > deleted[w.id]).sort((a, b) => a.date - b.date);
+    out.deletedWorkouts = deleted;
     out.active = local.active || null;
     out.updatedAt = Math.max(local.updatedAt || 0, remote.updatedAt || 0);
     return out;
@@ -154,7 +166,7 @@
   }
 
   window.FitSync = {
-    init, signIn, signUp, signOut, syncNow, changed,
+    tombs, init, signIn, signUp, signOut, syncNow, changed,
     get status() { return status; },
     get email() { return session && session.email; },
     get signedIn() { return !!session; },

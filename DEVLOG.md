@@ -1,5 +1,13 @@
 # Dev log
 
+## 2026-12-07 — v1.5.3
+
+- Fixed: importing a backup while signed in could be undone by cloud sync. A workout that had once been
+  deleted (or wiped by "Erase all data") stayed deleted, even when it was imported again.
+  - Deleted workouts are now remembered with the time of deletion; a workout saved or imported later wins.
+  - Import now adds the file's workouts to the ones already on the device (instead of replacing them),
+    syncs straight away, and opens History.
+
 ## 2026-12-07 — v1.5.2
 
 - Updates now reach phones reliably: the service worker skips the browser's HTTP cache, files carry a

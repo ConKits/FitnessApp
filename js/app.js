@@ -4,7 +4,7 @@
   'use strict';
 
   const STORE_KEY = 'fitnotes.v1';
-  const APP_VERSION = '1.5.2'; // keep in step with sw.js and the ?v= in index.html
+  const APP_VERSION = '1.5.3'; // keep in step with sw.js and the ?v= in index.html
   const $app = document.getElementById('app');
   const $sheet = document.getElementById('sheet');
   const $timer = document.getElementById('timer');
@@ -30,7 +30,7 @@
       id: r.id, name: r.name,
       items: r.items.map((id) => ({ exerciseId: id, sets: byId[id].target.sets, reps: byId[id].target.reps })),
     }));
-    const st = { version: 1, updatedAt: 0, exercises, routines, workouts: [], deletedWorkouts: [], active: null, settings: { restSeconds: 90 } };
+    const st = { version: 1, updatedAt: 0, exercises, routines, workouts: [], deletedWorkouts: {}, active: null, settings: { restSeconds: 90 } };
     applySeedVideos(st);
     applySeedPrep(st);
     return st;
@@ -74,6 +74,7 @@
   }
 
   let state = load();
+  const tombsOf = (st) => (window.FitSync ? FitSync.tombs(st) : (Array.isArray(st.deletedWorkouts) ? Object.fromEntries(st.deletedWorkouts.map((id) => [id, 1])) : { ...(st.deletedWorkouts || {}) }));
   const persist = () => localStorage.setItem(STORE_KEY, JSON.stringify(state));
   // Every user change goes through save(): stamps the edit time and queues a cloud sync.
   const save = () => { state.updatedAt = Date.now(); persist(); if (window.FitSync) FitSync.changed(); };
@@ -333,7 +334,7 @@
       }
     }
 
-    const workout = { id: a.id, routineId: a.routineId, name: a.name, date: a.start, end: Date.now(), notes: a.notes, entries,
+    const workout = { id: a.id, touchedAt: Date.now(), routineId: a.routineId, name: a.name, date: a.start, end: Date.now(), notes: a.notes, entries,
       warmupDone: (a.warmup || []).filter((x) => x.done).length, warmupTotal: (a.warmup || []).length,
       cooldownDone: (a.cooldown || []).filter((x) => x.done).length, cooldownTotal: (a.cooldown || []).length };
     state.workouts.push(workout);
@@ -829,7 +830,7 @@
       case 'delete-workout':
         if (confirm('Delete this workout from your history?')) {
           state.workouts = state.workouts.filter((w) => w.id !== d.id);
-          state.deletedWorkouts = [...(state.deletedWorkouts || []), d.id];
+          state.deletedWorkouts = Object.assign(tombsOf(state), { [d.id]: Date.now() });
           save(); go('#/history');
         }
         break;
@@ -846,7 +847,8 @@
         if (confirm(window.FitSync && FitSync.signedIn
           ? 'Erase ALL workouts, routines and exercises, on this device AND in your cloud account? Export a backup first if unsure.'
           : 'Erase ALL workouts, routines and exercises on this device? Export a backup first if unsure.')) {
-          const gone = [...(state.deletedWorkouts || []), ...state.workouts.map((w) => w.id)];
+          const gone = tombsOf(state), now = Date.now();
+          state.workouts.forEach((w) => { gone[w.id] = now; });
           state = seed(); state.deletedWorkouts = gone; save(); go('#/workout'); render();
         }
         break;
@@ -912,8 +914,27 @@
         f.text().then((txt) => {
           const s = JSON.parse(txt);
           if (!s.exercises || !s.workouts || !s.routines) throw new Error('Not a FitNotes backup');
-          if (!confirm(`Replace all data on this device with this backup (${s.workouts.length} workouts)?`)) return;
-          state = s; state.settings = Object.assign({ restSeconds: 90 }, s.settings); save(); go('#/workout'); render();
+          const have = new Set(state.workouts.map((w) => w.id));
+          const fresh = s.workouts.filter((w) => !have.has(w.id)).length;
+          if (!confirm(`Import this backup?\n\nIt has ${s.workouts.length} workout${s.workouts.length === 1 ? '' : 's'} (${fresh} not on this device yet). They are added to your history, and the exercises, routines and settings from the file replace the current ones.`)) return;
+          // Merge: keep workouts already here, add/overwrite with the file's, and mark them as just
+          // imported so cloud sync treats them as new (even if they were deleted before).
+          const now = Date.now();
+          const byId = new Map(state.workouts.map((w) => [w.id, w]));
+          s.workouts.forEach((w) => byId.set(w.id, { ...w, touchedAt: now }));
+          const tombs = tombsOf(state);
+          s.workouts.forEach((w) => { delete tombs[w.id]; });
+          const active = state.active;
+          state = s;
+          state.workouts = [...byId.values()].sort((x, y) => x.date - y.date);
+          state.deletedWorkouts = tombs;
+          state.active = active || s.active || null;
+          state.settings = Object.assign({ restSeconds: 90 }, s.settings);
+          applySeedVideos(state); applySeedPrep(state);
+          save();
+          if (window.FitSync && FitSync.signedIn) FitSync.syncNow();
+          alert(`Imported. ${state.workouts.length} workout${state.workouts.length === 1 ? '' : 's'} in your history now.`);
+          go('#/history'); render();
         }).catch((err) => alert('Import failed: ' + err.message));
         break;
       }
