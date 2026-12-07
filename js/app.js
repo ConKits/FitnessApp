@@ -1,0 +1,649 @@
+/* FitNotes v1 — workout logging for bodyweight / rings training.
+   All data lives in this device's localStorage. No accounts, works offline. */
+(function () {
+  'use strict';
+
+  const STORE_KEY = 'fitnotes.v1';
+  const $app = document.getElementById('app');
+  const $sheet = document.getElementById('sheet');
+  const $timer = document.getElementById('timer');
+
+  // ---------- helpers ----------
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const fmtDate = (ts) => new Date(ts).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const fmtShort = (ts) => new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  const unit = (exr) => (exr && exr.type === 'hold' ? 's' : '');
+  const unitWord = (exr) => (exr && exr.type === 'hold' ? 'seconds' : 'reps');
+
+  // ---------- state ----------
+  function seed() {
+    const exercises = clone(SEED_EXERCISES);
+    const byId = Object.fromEntries(exercises.map((e) => [e.id, e]));
+    const routines = SEED_ROUTINES.map((r) => ({
+      id: r.id, name: r.name,
+      items: r.items.map((id) => ({ exerciseId: id, sets: byId[id].target.sets, reps: byId[id].target.reps })),
+    }));
+    return { version: 1, exercises, routines, workouts: [], active: null, settings: { restSeconds: 90 } };
+  }
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (raw) {
+        const s = JSON.parse(raw);
+        s.settings = Object.assign({ restSeconds: 90 }, s.settings);
+        return s;
+      }
+    } catch (e) { console.error('Could not read saved data', e); }
+    return seed();
+  }
+
+  let state = load();
+  const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(state));
+  save();
+
+  const exById = (id) => state.exercises.find((e) => e.id === id);
+  const routineById = (id) => state.routines.find((r) => r.id === id);
+
+  // Last logged entry for an exercise (optionally excluding a workout id)
+  function lastEntry(exerciseId) {
+    for (let i = state.workouts.length - 1; i >= 0; i--) {
+      const w = state.workouts[i];
+      const e = w.entries.find((x) => x.exerciseId === exerciseId);
+      if (e) return { workout: w, entry: e };
+    }
+    return null;
+  }
+
+  function historyFor(exerciseId) {
+    const out = [];
+    for (const w of state.workouts) {
+      for (const e of w.entries) if (e.exerciseId === exerciseId && e.sets.length) out.push({ workout: w, entry: e });
+    }
+    return out;
+  }
+
+  // ---------- routing ----------
+  function route() {
+    const parts = location.hash.replace(/^#\/?/, '').split('/');
+    return { name: parts[0] || 'workout', id: parts[1] ? decodeURIComponent(parts[1]) : null };
+  }
+  const go = (h) => { location.hash = h; };
+  window.addEventListener('hashchange', render);
+
+  // ---------- rendering ----------
+  function header(title, opts = {}) {
+    return `<header class="top">
+      ${opts.back ? `<a class="icon-btn" href="${opts.back}" aria-label="Back">‹</a>` : '<span class="brand">FitNotes</span>'}
+      <h1>${esc(title)}</h1>
+      ${opts.right || '<a class="icon-btn" href="#/settings" aria-label="Settings">⚙</a>'}
+    </header>`;
+  }
+
+  function tabs(active) {
+    const t = [['workout', 'Workout', '▶'], ['routines', 'Routines', '☰'], ['exercises', 'Exercises', '◆'], ['history', 'History', '◷']];
+    return `<nav class="tabs">${t.map(([id, label, ic]) =>
+      `<a href="#/${id}" class="${active === id ? 'on' : ''}"><span>${ic}</span>${label}</a>`).join('')}</nav>`;
+  }
+
+  function render() {
+    const r = route();
+    let html = '';
+    let tab = r.name;
+    switch (r.name) {
+      case 'routines': html = viewRoutines(); break;
+      case 'routine': html = viewRoutine(r.id); tab = 'routines'; break;
+      case 'exercises': html = viewExercises(r.id); break;
+      case 'exercise': html = viewExercise(r.id); tab = 'exercises'; break;
+      case 'history': html = viewHistory(); break;
+      case 'session': html = viewSession(r.id); tab = 'history'; break;
+      case 'settings': html = viewSettings(); tab = ''; break;
+      default: html = state.active ? viewActive() : viewStart(); tab = 'workout';
+    }
+    $app.innerHTML = html + tabs(tab);
+    window.scrollTo(0, r.name === route.lastName ? window.scrollY : 0);
+    route.lastName = r.name;
+  }
+
+  // ---------- Workout: start ----------
+  function viewStart() {
+    const last = state.workouts[state.workouts.length - 1];
+    return header('Workout') + `<main>
+      <p class="muted">Pick a routine to start. You can add, remove or swap exercises during the workout.</p>
+      <div class="cards">
+        ${state.routines.map((r) => `
+          <button class="card start" data-act="start" data-id="${r.id}">
+            <strong>${esc(r.name)}</strong>
+            <span class="muted">${r.items.map((i) => esc(exById(i.exerciseId)?.name || '?')).join(' · ')}</span>
+          </button>`).join('')}
+        <button class="card start ghost" data-act="start" data-id="">
+          <strong>Empty workout</strong><span class="muted">Add exercises as you go</span>
+        </button>
+      </div>
+      ${last ? `<h2>Last workout</h2>
+        <a class="card" href="#/session/${last.id}"><strong>${esc(last.name)}</strong>
+        <span class="muted">${fmtDate(last.date)} · ${last.entries.length} exercises · ${last.entries.reduce((a, e) => a + e.sets.length, 0)} sets</span></a>` : ''}
+    </main>`;
+  }
+
+  function newEntry(exerciseId, target) {
+    const e = exById(exerciseId);
+    const tgt = target || clone(e.target);
+    const prev = lastEntry(exerciseId);
+    // Start at current level; plan reps from last time at that level, else target
+    let plan = Array(tgt.sets).fill(tgt.reps);
+    if (prev && prev.entry.levelIndex === e.level && prev.entry.sets.length) {
+      plan = Array(Math.max(tgt.sets, prev.entry.sets.length)).fill(0).map((_, i) => prev.entry.sets[i]?.value ?? tgt.reps);
+    }
+    return {
+      id: uid(), exerciseId, levelIndex: e.level, target: tgt,
+      sets: plan.map((p) => ({ plan: p, value: null, done: false })),
+    };
+  }
+
+  function startWorkout(routineId) {
+    const r = routineById(routineId);
+    state.active = {
+      id: uid(), routineId: r ? r.id : null, name: r ? r.name : 'Workout', start: Date.now(), notes: '',
+      entries: r ? r.items.filter((i) => exById(i.exerciseId)).map((i) => newEntry(i.exerciseId, { sets: i.sets, reps: i.reps })) : [],
+    };
+    save(); go('#/workout'); render();
+  }
+
+  // ---------- Workout: active ----------
+  function viewActive() {
+    const a = state.active;
+    const mins = Math.floor((Date.now() - a.start) / 60000);
+    return header(a.name, { right: `<button class="btn small primary" data-act="finish">Finish</button>` }) + `<main>
+      <p class="muted">Started ${new Date(a.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${mins} min</p>
+      ${a.entries.map((en, i) => entryCard(en, i)).join('')}
+      <button class="btn block" data-act="add-entry">+ Add exercise</button>
+      <label class="field"><span>Notes</span><textarea data-act="notes" rows="2" placeholder="How did it feel?">${esc(a.notes)}</textarea></label>
+      <div class="row gap">
+        <button class="btn danger" data-act="discard">Discard workout</button>
+        <button class="btn primary grow" data-act="finish">Finish workout</button>
+      </div>
+    </main>`;
+  }
+
+  function entryCard(en, i) {
+    const e = exById(en.exerciseId);
+    if (!e) return '';
+    const prev = lastEntry(en.exerciseId);
+    const u = unit(e);
+    const prevTxt = prev ? `${esc(prev.entry.levelName)}: ${prev.entry.sets.map((s) => s.value + u).join(', ')} <span class="muted">(${fmtShort(prev.workout.date)})</span>` : 'No previous log';
+    return `<section class="entry" data-i="${i}">
+      <div class="entry-head">
+        <a href="#/exercise/${e.id}" class="ex-name">${esc(e.name)}</a>
+        <div class="row">
+          <button class="icon-btn" data-act="move-entry" data-dir="-1" data-i="${i}" aria-label="Move up">↑</button>
+          <button class="icon-btn" data-act="move-entry" data-dir="1" data-i="${i}" aria-label="Move down">↓</button>
+          <button class="icon-btn" data-act="swap-entry" data-i="${i}" aria-label="Swap exercise">⇄</button>
+          <button class="icon-btn" data-act="remove-entry" data-i="${i}" aria-label="Remove">✕</button>
+        </div>
+      </div>
+      <label class="level">Level
+        <select data-act="level" data-i="${i}">
+          ${e.levels.map((l, li) => `<option value="${li}" ${li === en.levelIndex ? 'selected' : ''}>${li + 1}. ${esc(l)}${li === e.level ? ' (current)' : ''}</option>`).join('')}
+        </select>
+      </label>
+      <p class="small muted">Target ${en.target.sets} × ${en.target.reps}${u} · Last: ${prevTxt}</p>
+      <div class="sets">
+        ${en.sets.map((s, si) => `
+          <div class="set ${s.done ? 'done' : ''}">
+            <span class="set-n">${si + 1}</span>
+            <input type="number" inputmode="numeric" min="0" data-act="set-val" data-i="${i}" data-s="${si}"
+              value="${s.value ?? ''}" placeholder="${s.plan}" aria-label="Set ${si + 1} ${unitWord(e)}">
+            <span class="unit">${unitWord(e)}</span>
+            <button class="tick" data-act="tick" data-i="${i}" data-s="${si}" aria-label="Mark set done">✓</button>
+            <button class="icon-btn" data-act="remove-set" data-i="${i}" data-s="${si}" aria-label="Remove set">−</button>
+          </div>`).join('')}
+      </div>
+      <button class="btn small" data-act="add-set" data-i="${i}">+ Set</button>
+    </section>`;
+  }
+
+  function finishWorkout() {
+    const a = state.active;
+    const entries = a.entries.map((en) => {
+      const e = exById(en.exerciseId);
+      const sets = en.sets.filter((s) => s.done && s.value != null && s.value !== '').map((s) => ({ value: Number(s.value) }));
+      return { exerciseId: en.exerciseId, name: e.name, type: e.type, levelIndex: en.levelIndex, levelName: e.levels[en.levelIndex], target: en.target, sets };
+    }).filter((en) => en.sets.length);
+
+    if (!entries.length) {
+      if (!confirm('No sets are ticked as done. Discard this workout?')) return;
+      state.active = null; save(); render(); return;
+    }
+
+    // Level-up suggestions
+    const suggestions = [];
+    for (const en of entries) {
+      const e = exById(en.exerciseId);
+      if (en.levelIndex > e.level) {
+        suggestions.push({ exerciseId: e.id, to: en.levelIndex, text: `You trained ${e.name} at "${en.levelName}". Make that your current level?` });
+      } else if (en.levelIndex === e.level && en.sets.length >= en.target.sets &&
+        en.sets.slice(0, en.target.sets).every((s) => s.value >= en.target.reps) && e.level < e.levels.length - 1) {
+        suggestions.push({ exerciseId: e.id, to: e.level + 1, text: `You hit ${en.target.sets} × ${en.target.reps}${unit(e)} on ${e.name}. Move up to "${e.levels[e.level + 1]}"?` });
+      }
+    }
+
+    const workout = { id: a.id, routineId: a.routineId, name: a.name, date: a.start, end: Date.now(), notes: a.notes, entries };
+    state.workouts.push(workout);
+    const routine = routineById(a.routineId);
+    const changed = routine && JSON.stringify(routine.items.map((i) => i.exerciseId)) !== JSON.stringify(a.entries.map((e) => e.exerciseId));
+    state.active = null;
+    save();
+    stopTimer();
+    showFinishSheet(workout, suggestions, changed ? routine : null, a);
+  }
+
+  function showFinishSheet(workout, suggestions, routine, active) {
+    const totalSets = workout.entries.reduce((n, e) => n + e.sets.length, 0);
+    const mins = Math.max(1, Math.round((workout.end - workout.date) / 60000));
+    openSheet(`<h2>Workout saved 💪</h2>
+      <p>${esc(workout.name)} · ${workout.entries.length} exercises · ${totalSets} sets · ${mins} min</p>
+      ${suggestions.map((s, k) => `<div class="suggest"><p>${esc(s.text)}</p>
+        <button class="btn small primary" data-act="apply-level" data-id="${s.exerciseId}" data-to="${s.to}" data-k="${k}">Yes, level up</button></div>`).join('')}
+      ${routine ? `<div class="suggest"><p>You changed the exercises in this workout. Save them to the "${esc(routine.name)}" routine?</p>
+        <button class="btn small" data-act="update-routine" data-id="${routine.id}">Update routine</button></div>` : ''}
+      <button class="btn block primary" data-act="close-sheet">Done</button>`);
+    finishSheetActive = active;
+    go('#/session/' + workout.id);
+  }
+  let finishSheetActive = null;
+
+  // ---------- Routines ----------
+  function viewRoutines() {
+    return header('Routines') + `<main>
+      ${state.routines.map((r) => `
+        <a class="card" href="#/routine/${r.id}"><strong>${esc(r.name)}</strong>
+        <span class="muted">${r.items.length} exercises · ${r.items.map((i) => esc(exById(i.exerciseId)?.name || '?')).join(', ')}</span></a>`).join('')}
+      <button class="btn block" data-act="new-routine">+ New routine</button>
+    </main>`;
+  }
+
+  function viewRoutine(id) {
+    const r = routineById(id);
+    if (!r) return header('Routine', { back: '#/routines' }) + '<main><p>Routine not found.</p></main>';
+    return header(r.name, { back: '#/routines', right: `<button class="btn small primary" data-act="start" data-id="${r.id}">Start</button>` }) + `<main>
+      <label class="field"><span>Name</span><input data-act="routine-name" data-id="${r.id}" value="${esc(r.name)}"></label>
+      <h2>Exercises</h2>
+      ${r.items.length ? '' : '<p class="muted">No exercises yet.</p>'}
+      ${r.items.map((it, i) => {
+        const e = exById(it.exerciseId);
+        if (!e) return '';
+        return `<div class="item">
+          <div class="grow"><strong>${esc(e.name)}</strong><div class="small muted">${esc(e.levels[e.level])}</div></div>
+          <input class="num" type="number" min="1" inputmode="numeric" value="${it.sets}" data-act="ri-sets" data-id="${r.id}" data-i="${i}" aria-label="Sets">
+          <span>×</span>
+          <input class="num" type="number" min="1" inputmode="numeric" value="${it.reps}" data-act="ri-reps" data-id="${r.id}" data-i="${i}" aria-label="${unitWord(e)}">
+          <span class="small">${unit(e) || 'reps'}</span>
+          <div class="col">
+            <button class="icon-btn" data-act="ri-move" data-dir="-1" data-id="${r.id}" data-i="${i}" aria-label="Move up">↑</button>
+            <button class="icon-btn" data-act="ri-move" data-dir="1" data-id="${r.id}" data-i="${i}" aria-label="Move down">↓</button>
+          </div>
+          <button class="icon-btn" data-act="ri-remove" data-id="${r.id}" data-i="${i}" aria-label="Remove">✕</button>
+        </div>`;
+      }).join('')}
+      <button class="btn block" data-act="ri-add" data-id="${r.id}">+ Add exercise</button>
+      <button class="btn block danger" data-act="delete-routine" data-id="${r.id}">Delete routine</button>
+    </main>`;
+  }
+
+  // ---------- Exercises ----------
+  function viewExercises(cat) {
+    cat = cat || 'push';
+    const list = state.exercises.filter((e) => e.category === cat);
+    const groups = {};
+    list.forEach((e) => (groups[e.group || 'Other'] = groups[e.group || 'Other'] || []).push(e));
+    return header('Exercises') + `<main>
+      <div class="seg">${CATEGORIES.map((c) => `<a href="#/exercises/${c.id}" class="${c.id === cat ? 'on' : ''}">${c.name}</a>`).join('')}</div>
+      ${cat === 'skills' && !list.length ? '<p class="muted">Skills (handstand, L-sit and more) are coming later. You can already add your own with the button below.</p>' : ''}
+      ${Object.entries(groups).map(([g, es]) => `<h2>${esc(g)}</h2>${es.map((e) => `
+        <a class="card" href="#/exercise/${e.id}"><strong>${esc(e.name)}</strong>
+        <span class="muted">Level ${e.level + 1}/${e.levels.length}: ${esc(e.levels[e.level])} · ${e.target.sets} × ${e.target.reps}${unit(e)}</span></a>`).join('')}`).join('')}
+      <button class="btn block" data-act="new-exercise" data-cat="${cat}">+ New exercise</button>
+    </main>`;
+  }
+
+  function viewExercise(id) {
+    const e = exById(id);
+    if (!e) return header('Exercise', { back: '#/exercises' }) + '<main><p>Exercise not found.</p></main>';
+    const hist = historyFor(id);
+    const u = unit(e);
+    return header(e.name, { back: '#/exercises/' + e.category }) + `<main>
+      <div class="stat-row">
+        <div class="stat"><b>${e.level + 1}/${e.levels.length}</b><span>current level</span></div>
+        <div class="stat"><b>${e.target.sets} × ${e.target.reps}${u}</b><span>target</span></div>
+        <div class="stat"><b>${hist.length}</b><span>sessions</span></div>
+      </div>
+      <h2>Progress</h2>
+      ${chart(hist, e)}
+      <h2>Progressions <span class="small muted">(tap one to make it current)</span></h2>
+      <ol class="ladder">
+        ${e.levels.map((l, i) => `<li class="${i === e.level ? 'cur' : ''}">
+          <button class="lvl" data-act="set-level" data-id="${e.id}" data-to="${i}">${esc(l)}${i === e.level ? ' <em>current</em>' : ''}</button>
+          <button class="icon-btn" data-act="lvl-move" data-id="${e.id}" data-i="${i}" data-dir="-1" aria-label="Move up">↑</button>
+          <button class="icon-btn" data-act="lvl-rename" data-id="${e.id}" data-i="${i}" aria-label="Rename">✎</button>
+          <button class="icon-btn" data-act="lvl-delete" data-id="${e.id}" data-i="${i}" aria-label="Delete">✕</button>
+        </li>`).join('')}
+      </ol>
+      <button class="btn small" data-act="lvl-add" data-id="${e.id}">+ Add level</button>
+      <h2>Settings</h2>
+      <div class="grid2">
+        <label class="field"><span>Name</span><input data-act="ex-field" data-f="name" data-id="${e.id}" value="${esc(e.name)}"></label>
+        <label class="field"><span>Category</span><select data-act="ex-field" data-f="category" data-id="${e.id}">
+          ${CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === e.category ? 'selected' : ''}>${c.name}</option>`).join('')}</select></label>
+        <label class="field"><span>Muscle group</span><input data-act="ex-field" data-f="group" data-id="${e.id}" value="${esc(e.group)}"></label>
+        <label class="field"><span>Equipment</span><input data-act="ex-field" data-f="equipment" data-id="${e.id}" value="${esc(e.equipment)}"></label>
+        <label class="field"><span>Measured in</span><select data-act="ex-field" data-f="type" data-id="${e.id}">
+          <option value="reps" ${e.type === 'reps' ? 'selected' : ''}>Reps</option>
+          <option value="hold" ${e.type === 'hold' ? 'selected' : ''}>Hold (seconds)</option></select></label>
+        <label class="field"><span>Target sets × ${unitWord(e)}</span><div class="row">
+          <input class="num" type="number" min="1" data-act="ex-target" data-f="sets" data-id="${e.id}" value="${e.target.sets}"> ×
+          <input class="num" type="number" min="1" data-act="ex-target" data-f="reps" data-id="${e.id}" value="${e.target.reps}"></div></label>
+      </div>
+      <h2>Log</h2>
+      ${hist.length ? hist.slice().reverse().map(({ workout, entry }) => `
+        <a class="logline" href="#/session/${workout.id}"><span>${fmtShort(workout.date)}</span>
+        <span class="grow">${esc(entry.levelName)}</span><b>${entry.sets.map((s) => s.value + u).join(' · ')}</b></a>`).join('') : '<p class="muted">Not logged yet.</p>'}
+      <button class="btn block danger" data-act="delete-exercise" data-id="${e.id}">Delete exercise</button>
+    </main>`;
+  }
+
+  // SVG chart: best set per session; dot label = level number
+  function chart(hist, e) {
+    if (hist.length < 1) return '<p class="muted">Log a workout to see your progress here.</p>';
+    const pts = hist.map(({ workout, entry }) => ({ d: workout.date, v: Math.max(...entry.sets.map((s) => s.value)), lvl: entry.levelIndex, tot: entry.sets.reduce((a, s) => a + s.value, 0) }));
+    const W = 340, H = 160, P = 28;
+    const maxV = Math.max(...pts.map((p) => p.v), e.target.reps) * 1.15;
+    const x = (i) => P + (pts.length === 1 ? (W - 2 * P) / 2 : (i * (W - 2 * P)) / (pts.length - 1));
+    const y = (v) => H - P - (v / maxV) * (H - 2 * P);
+    const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
+    const ty = y(e.target.reps);
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Best set per session">
+      <line x1="${P}" x2="${W - P}" y1="${ty}" y2="${ty}" class="target"/>
+      <text x="${W - P}" y="${ty - 4}" class="lbl" text-anchor="end">target ${e.target.reps}${unit(e)}</text>
+      <path d="${line}" class="ln"/>
+      ${pts.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.v)}" r="9" class="dot l${p.lvl % 6}"/><text x="${x(i)}" y="${y(p.v) + 3.5}" class="dl" text-anchor="middle">${p.lvl + 1}</text>
+        <text x="${x(i)}" y="${H - 8}" class="lbl" text-anchor="middle">${i === 0 || i === pts.length - 1 || pts.length <= 6 ? fmtShort(p.d) : ''}</text>`).join('')}
+    </svg>
+    <p class="small muted">Best set per session. The number in each dot is the progression level you trained at.</p>`;
+  }
+
+  // ---------- History ----------
+  function viewHistory() {
+    const ws = state.workouts.slice().reverse();
+    return header('History') + `<main>
+      ${ws.length ? ws.map((w) => `
+        <a class="card" href="#/session/${w.id}"><strong>${esc(w.name)}</strong>
+        <span class="muted">${fmtDate(w.date)} · ${w.entries.length} exercises · ${w.entries.reduce((a, e) => a + e.sets.length, 0)} sets</span></a>`).join('')
+        : '<p class="muted">No workouts yet. Start one from the Workout tab.</p>'}
+    </main>`;
+  }
+
+  function viewSession(id) {
+    const w = state.workouts.find((x) => x.id === id);
+    if (!w) return header('Workout', { back: '#/history' }) + '<main><p>Workout not found.</p></main>';
+    const mins = w.end ? Math.max(1, Math.round((w.end - w.date) / 60000)) : null;
+    return header(w.name, { back: '#/history' }) + `<main>
+      <p class="muted">${fmtDate(w.date)}${mins ? ' · ' + mins + ' min' : ''}</p>
+      ${w.entries.map((en) => `<section class="entry">
+        <div class="entry-head"><a class="ex-name" href="#/exercise/${en.exerciseId}">${esc(en.name)}</a></div>
+        <p class="small muted">Level ${en.levelIndex + 1}: ${esc(en.levelName)}</p>
+        <p>${en.sets.map((s, i) => `<span class="pill">${i + 1}: ${s.value}${en.type === 'hold' ? 's' : ''}</span>`).join(' ')}</p>
+      </section>`).join('')}
+      ${w.notes ? `<h2>Notes</h2><p>${esc(w.notes)}</p>` : ''}
+      <button class="btn block danger" data-act="delete-workout" data-id="${w.id}">Delete this workout</button>
+    </main>`;
+  }
+
+  // ---------- Settings ----------
+  function viewSettings() {
+    return header('Settings', { back: '#/workout', right: '<span></span>' }) + `<main>
+      <label class="field"><span>Rest timer after each set (seconds, 0 = off)</span>
+        <input type="number" min="0" step="15" data-act="rest" value="${state.settings.restSeconds}"></label>
+      <h2>Backup</h2>
+      <p class="muted small">Your data is stored only on this device, in this browser. Export a backup now and then, and import it on a new phone.</p>
+      <div class="row gap">
+        <button class="btn" data-act="export">Export backup</button>
+        <label class="btn">Import backup<input type="file" accept="application/json" data-act="import" hidden></label>
+      </div>
+      <h2>Reset</h2>
+      <button class="btn danger" data-act="reset">Erase all data and restore the starter library</button>
+      <p class="small muted">FitNotes v1 · ${state.exercises.length} exercises · ${state.workouts.length} workouts logged</p>
+    </main>`;
+  }
+
+  // ---------- sheets (bottom modal) ----------
+  function openSheet(html) {
+    $sheet.innerHTML = `<div class="sheet-bg" data-act="close-sheet"></div><div class="sheet-body">${html}</div>`;
+    $sheet.hidden = false;
+  }
+  function closeSheet() { $sheet.hidden = true; $sheet.innerHTML = ''; pickCb = null; }
+
+  let pickCb = null;
+  function pickExercise(cb, cat) {
+    pickCb = cb;
+    renderPicker(cat || 'push', '');
+  }
+  function renderPicker(cat, q) {
+    const ql = q.toLowerCase();
+    const list = state.exercises.filter((e) => (q ? e.name.toLowerCase().includes(ql) : e.category === cat));
+    openSheet(`<h2>Choose exercise</h2>
+      <input class="search" type="search" placeholder="Search" value="${esc(q)}" data-act="pick-search" data-cat="${cat}">
+      <div class="seg">${CATEGORIES.map((c) => `<button data-act="pick-cat" data-cat="${c.id}" class="${c.id === cat && !q ? 'on' : ''}">${c.name}</button>`).join('')}</div>
+      <div class="pick-list">${list.map((e) => `<button class="card" data-act="pick" data-id="${e.id}"><strong>${esc(e.name)}</strong><span class="muted">${esc(e.group)} · ${esc(e.levels[e.level])}</span></button>`).join('') || '<p class="muted">Nothing here yet.</p>'}</div>
+      <button class="btn block" data-act="close-sheet">Cancel</button>`);
+    const s = $sheet.querySelector('.search');
+    if (q) { s.focus(); s.setSelectionRange(q.length, q.length); }
+  }
+
+  // ---------- rest timer ----------
+  let timerEnd = 0, timerInt = null;
+  function startTimer() {
+    const secs = Number(state.settings.restSeconds) || 0;
+    if (!secs) return;
+    timerEnd = Date.now() + secs * 1000;
+    clearInterval(timerInt);
+    timerInt = setInterval(tickTimer, 250);
+    tickTimer();
+  }
+  function tickTimer() {
+    const left = Math.ceil((timerEnd - Date.now()) / 1000);
+    if (left <= 0) {
+      $timer.innerHTML = 'Rest over, next set! <button data-act="stop-timer">OK</button>';
+      $timer.classList.add('over');
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+      clearInterval(timerInt);
+      return;
+    }
+    $timer.hidden = false;
+    $timer.classList.remove('over');
+    $timer.innerHTML = `Rest ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} <button data-act="add-rest">+15s</button><button data-act="stop-timer">Skip</button>`;
+  }
+  function stopTimer() { clearInterval(timerInt); $timer.hidden = true; }
+
+  // ---------- events ----------
+  document.addEventListener('click', (ev) => {
+    const t = ev.target.closest('[data-act]');
+    if (!t || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA') return;
+    const d = t.dataset;
+    const a = state.active;
+    const i = d.i != null ? Number(d.i) : null;
+    switch (d.act) {
+      case 'start':
+        if (state.active && !confirm('A workout is already in progress. Discard it and start a new one?')) return;
+        startWorkout(d.id); break;
+      case 'finish': finishWorkout(); break;
+      case 'discard':
+        if (confirm('Discard this workout? Nothing will be saved.')) { state.active = null; save(); stopTimer(); render(); }
+        break;
+      case 'add-entry':
+        pickExercise((id) => { a.entries.push(newEntry(id)); save(); render(); }); break;
+      case 'swap-entry':
+        pickExercise((id) => { a.entries[i] = newEntry(id, a.entries[i].target); save(); render(); }, exById(a.entries[i].exerciseId)?.category); break;
+      case 'remove-entry':
+        if (confirm('Remove this exercise from the workout?')) { a.entries.splice(i, 1); save(); render(); } break;
+      case 'move-entry': {
+        const j = i + Number(d.dir);
+        if (j < 0 || j >= a.entries.length) return;
+        [a.entries[i], a.entries[j]] = [a.entries[j], a.entries[i]]; save(); render(); break;
+      }
+      case 'add-set': {
+        const en = a.entries[i];
+        const last = en.sets[en.sets.length - 1];
+        en.sets.push({ plan: last ? (last.value ?? last.plan) : en.target.reps, value: null, done: false });
+        save(); render(); break;
+      }
+      case 'remove-set': a.entries[i].sets.splice(Number(d.s), 1); save(); render(); break;
+      case 'tick': {
+        const s = a.entries[i].sets[Number(d.s)];
+        if (!s.done && (s.value == null || s.value === '')) s.value = s.plan;
+        s.done = !s.done;
+        save(); render();
+        if (s.done) startTimer();
+        break;
+      }
+      case 'close-sheet': closeSheet(); render(); break;
+      case 'apply-level': {
+        const e = exById(d.id); e.level = Number(d.to); save();
+        t.parentElement.innerHTML = `<p>✓ ${esc(e.name)} is now at "${esc(e.levels[e.level])}". Keep the same target or edit it on the exercise page.</p>`;
+        break;
+      }
+      case 'update-routine': {
+        const r = routineById(d.id);
+        r.items = finishSheetActive.entries.map((en) => ({ exerciseId: en.exerciseId, sets: en.target.sets, reps: en.target.reps }));
+        save(); t.parentElement.innerHTML = `<p>✓ "${esc(r.name)}" updated.</p>`; break;
+      }
+      case 'new-routine': {
+        const name = prompt('Routine name', 'New routine');
+        if (!name) return;
+        const r = { id: uid(), name: name.trim(), items: [] };
+        state.routines.push(r); save(); go('#/routine/' + r.id); break;
+      }
+      case 'delete-routine':
+        if (confirm('Delete this routine? Your logged workouts are kept.')) { state.routines = state.routines.filter((r) => r.id !== d.id); save(); go('#/routines'); }
+        break;
+      case 'ri-add': {
+        const r = routineById(d.id);
+        pickExercise((id) => { const e = exById(id); r.items.push({ exerciseId: id, sets: e.target.sets, reps: e.target.reps }); save(); closeSheet(); render(); });
+        break;
+      }
+      case 'ri-remove': routineById(d.id).items.splice(i, 1); save(); render(); break;
+      case 'ri-move': {
+        const items = routineById(d.id).items, j = i + Number(d.dir);
+        if (j < 0 || j >= items.length) return;
+        [items[i], items[j]] = [items[j], items[i]]; save(); render(); break;
+      }
+      case 'new-exercise': {
+        const name = prompt('Exercise name');
+        if (!name) return;
+        const e = { id: uid(), name: name.trim(), category: d.cat || 'push', group: 'Other', equipment: '', type: 'reps', levels: [name.trim()], level: 0, target: { sets: 3, reps: 8 } };
+        state.exercises.push(e); save(); go('#/exercise/' + e.id); break;
+      }
+      case 'delete-exercise':
+        if (confirm('Delete this exercise? It will be removed from routines. Logged workouts are kept.')) {
+          state.exercises = state.exercises.filter((e) => e.id !== d.id);
+          state.routines.forEach((r) => (r.items = r.items.filter((it) => it.exerciseId !== d.id)));
+          save(); go('#/exercises');
+        }
+        break;
+      case 'set-level': exById(d.id).level = Number(d.to); save(); render(); break;
+      case 'lvl-add': {
+        const name = prompt('New level name (added as the hardest level)');
+        if (!name) return;
+        exById(d.id).levels.push(name.trim()); save(); render(); break;
+      }
+      case 'lvl-rename': {
+        const e = exById(d.id);
+        const name = prompt('Rename level', e.levels[i]);
+        if (!name) return;
+        e.levels[i] = name.trim(); save(); render(); break;
+      }
+      case 'lvl-delete': {
+        const e = exById(d.id);
+        if (e.levels.length === 1) { alert('An exercise needs at least one level.'); return; }
+        if (!confirm(`Delete level "${e.levels[i]}"?`)) return;
+        e.levels.splice(i, 1);
+        if (e.level >= i && e.level > 0) e.level--;
+        save(); render(); break;
+      }
+      case 'lvl-move': {
+        const e = exById(d.id), j = i - 1;
+        if (j < 0) return;
+        [e.levels[i], e.levels[j]] = [e.levels[j], e.levels[i]];
+        if (e.level === i) e.level = j; else if (e.level === j) e.level = i;
+        save(); render(); break;
+      }
+      case 'delete-workout':
+        if (confirm('Delete this workout from your history?')) { state.workouts = state.workouts.filter((w) => w.id !== d.id); save(); go('#/history'); }
+        break;
+      case 'export': {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `fitnotes-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        link.click();
+        break;
+      }
+      case 'reset':
+        if (confirm('Erase ALL workouts, routines and exercises on this device? Export a backup first if unsure.')) { state = seed(); save(); go('#/workout'); render(); }
+        break;
+      case 'pick': { const cb = pickCb; closeSheet(); cb && cb(d.id); render(); break; }
+      case 'pick-cat': renderPicker(d.cat, ''); break;
+      case 'add-rest': timerEnd += 15000; tickTimer(); break;
+      case 'stop-timer': stopTimer(); break;
+    }
+  });
+
+  document.addEventListener('input', (ev) => {
+    const t = ev.target, d = t.dataset;
+    const a = state.active;
+    switch (d.act) {
+      case 'set-val': {
+        const s = a.entries[Number(d.i)].sets[Number(d.s)];
+        s.value = t.value === '' ? null : Number(t.value); save(); break;
+      }
+      case 'notes': a.notes = t.value; save(); break;
+      case 'routine-name': routineById(d.id).name = t.value; save(); break;
+      case 'pick-search': renderPicker(d.cat, t.value); break;
+      case 'ex-field': if (t.tagName === 'INPUT') { exById(d.id)[d.f] = t.value; save(); } break;
+    }
+  });
+
+  document.addEventListener('change', (ev) => {
+    const t = ev.target, d = t.dataset;
+    const a = state.active;
+    const pos = (v, min = 1) => Math.max(min, Math.round(Number(v) || min));
+    switch (d.act) {
+      case 'level': a.entries[Number(d.i)].levelIndex = Number(t.value); save(); render(); break;
+      case 'ri-sets': routineById(d.id).items[Number(d.i)].sets = pos(t.value); save(); break;
+      case 'ri-reps': routineById(d.id).items[Number(d.i)].reps = pos(t.value); save(); break;
+      case 'ex-field': exById(d.id)[d.f] = t.value; save(); render(); break;
+      case 'ex-target': exById(d.id).target[d.f] = pos(t.value); save(); render(); break;
+      case 'rest': state.settings.restSeconds = pos(t.value, 0); save(); break;
+      case 'import': {
+        const f = t.files[0];
+        if (!f) return;
+        f.text().then((txt) => {
+          const s = JSON.parse(txt);
+          if (!s.exercises || !s.workouts || !s.routines) throw new Error('Not a FitNotes backup');
+          if (!confirm(`Replace all data on this device with this backup (${s.workouts.length} workouts)?`)) return;
+          state = s; state.settings = Object.assign({ restSeconds: 90 }, s.settings); save(); go('#/workout'); render();
+        }).catch((err) => alert('Import failed: ' + err.message));
+        break;
+      }
+    }
+  });
+
+  // ---------- go ----------
+  render();
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW registration failed', e));
+  }
+  window.__fitnotes = { get state() { return state; } }; // for debugging
+})();
